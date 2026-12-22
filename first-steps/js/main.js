@@ -49,6 +49,7 @@ function finish(b) {
   busy = false; batch = null; if (!learner) return; const was = learner.best?.score ?? -1e9; learner.tell(b.t, b.s.map(q => q.score)); tries += b.t.length; total = tries; const best = learner.best;
   if (best.score > was + 0.005) { champ = { genes: best.genes, score: best.score, far: b.s[b.t.indexOf(b.t.find((_, i) => b.s[i].score === best.score))].far, gen: history.length, tries }; resting = 0; } else resting++;
   history.push({ score: best.score, far: champ.far, genes: champ.genes, tries }); chart();
+  if (rival && !rival.told && world === rival.world && champ.far > rival.far + 0.3) { rival.told = true; toast('It’s fast enough to win now. Race it!'); }
   // stuck in a rut: spread out again around the best idea so far
   if (resting > 0 && resting % 34 === 0 || learner.sigma < 0.03) learner.reset(champ.genes, 0.35 + 0.25 * Math.random());
   if (resting > 260) { learner = null; tell(); return; } schedule();
@@ -59,35 +60,60 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && le
 // ---------------------------------------------------------------- the show
 const stage = new Stage($('stage')); let actor = null, ghost = null, now = null, raf = 0, last = 0, bank = 0, told = 0, showing = null, dust = [];
 function start(genes = null) {
+  if (rival && !genes) setWorld(rival.world);        // same ground for both
   // go through the packed form, so what we train is exactly what a link will contain
   const d = unpack(pack({ strokes, eyes: eyes.length ? eyes : guessEyes(), world })); body = buildBody(d.strokes);
-  if (!body) { $('hint').textContent = 'That’s too small to have muscles. Draw it bigger.'; return; } $('hint').textContent = 'Legs help, but they aren’t required.';
+  if (!body) { $('hint').textContent = 'That’s too small to have muscles. Draw it bigger.'; return; } hint(); race = null;
   shared = d; picture = colourIn(d.strokes, body); actor = new Actor(body, picture, d.eyes); ghost = new Actor(body, picture, d.eyes); view('walk'); fit(); hire(); total = 0; first = null; taught = !!genes; train(genes, taught ? 'taught' : '');
 }
 let shared = null, total = 0, taught = false;     // tries on every kind of ground, and whether somebody else drew it
 function guessEyes() { const s = scan(strokes); if (!s.box) return []; const { x0, x1, y0, y1 } = s.box, r = Math.max(9, Math.min(17, (x1 - x0) * 0.05)); let best = null; for (let y = y0 + r; y < y0 + (y1 - y0) * 0.6; y += 8) for (let x = x1 - r; x > x0 + (x1 - x0) * 0.35; x -= 8) { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) n += s.solid[Math.floor((y + j * r * 0.5) / 4) * s.FW + Math.floor((x + i * r * 0.5) / 4)] || 0; const q = n * 10 + (x - x0) / (x1 - x0) * 40 - (y - y0) / (y1 - y0) * 60; if (n > 15 && (!best || q > best.q)) best = { x, y, q }; } if (!best) return []; const w = r * 2.5, two = s.solid[Math.floor(best.y / 4) * s.FW + Math.floor((best.x - w) / 4)]; return (two ? [{ x: best.x - w, y: best.y, r }, { x: best.x, y: best.y, r }] : [{ x: best.x, y: best.y, r }]).map(e => ({ x: Math.round(e.x), y: Math.round(e.y), r })); }
 
+// ---------------------------------------------------------------- racing
+// Somebody to beat: a creature with everything it knew when the challenge was made
+let rival = null, race = null, given = null;
+const DRAWN = 'Legs help, but they aren’t required.', hint = () => { $('hint').textContent = rival ? `Draw something faster. It has to beat ${rival.far.toFixed(1)} metres in ${LIFE - 1} seconds.` : DRAWN; $('drop').hidden = !rival; };
+const label = () => { const b = $('race'); b.textContent = rival ? (race && !race.over ? 'Racing…' : 'Race it') : taught ? 'Draw one to race it' : 'Race it against another'; b.disabled = !champ || !!race && !race.over; b.classList.toggle('go', !!rival || taught); };
+$('drop').onclick = () => { rival = null; hint(); };
+$('race').onclick = () => {
+  if (rival) { play(champ); const r = race = { foe: new Creature(rival.body, rival.genes, world), actor: new Actor(rival.body, rival.picture, rival.eyes), start: null, over: false }; void r; document.body.classList.add('racing'); $('say').textContent = 'Ready…'; label(); return; }
+  const genes = taught && given ? given : champ.genes; rival = { body, picture, eyes: shared.eyes, genes, world, far: Math.max(0, attempt(body, genes, world).far), told: false }; leave(); keep(); strokes = []; eyes = []; settle(); hint();
+};
+function running() { // the race so far, once a frame
+  const r = race, mine = now.start === null ? 0 : (now.at - now.start) / METRE, them = r.start === null ? 0 : (r.foe.at - r.start) / METRE, left = LIFE - now.t;
+  if (!r.over && left <= 0) { r.over = now.t; const d = mine - them; r.text = Math.abs(d) < 0.05 ? 'A dead heat!' : d > 0 ? `You win by ${d.toFixed(1)} metres!` : `They win by ${(-d).toFixed(1)} metres. Let it practise and try again.`; r.mine = mine; $('say').textContent = r.text; label(); }
+  if (!r.over) $('say').textContent = now.start === null ? 'Ready…' : `They’re at ${them.toFixed(1)} metres. ${Math.ceil(left)} second${Math.ceil(left) === 1 ? '' : 's'} left.`; else if (now.t > r.over + 5) { endRace(); play(champ); }
+  return r.over ? r.mine : mine;
+}
+function tagged(c, text, down) { // whose is whose
+  const g = stage.g; let top = -1e9; for (let i = 0; i < c.n; i++) top = Math.max(top, c.y[i]); const x = stage.X(c.at), y = Math.max($('score').getBoundingClientRect().bottom + 36, stage.Y(top) + down * stage.z - 16), you = down > 0; g.font = '800 18px "Playpen Sans", cursive'; g.textAlign = 'center'; const w = g.measureText(text).width + 20; g.fillStyle = you ? '#d9382c' : '#2b2a33'; g.beginPath(); g.roundRect(x - w / 2, y - 26, w, 27, 8); g.moveTo(x - 6, y); g.lineTo(x + 6, y); g.lineTo(x, y + 8); g.fill(); if (stage.dark && !you) { g.strokeStyle = '#d9d9e6'; g.lineWidth = 2; g.stroke(); } g.fillStyle = '#fffefb'; g.fillText(text, x, y - 6);
+}
+function endRace() { race = null; document.body.classList.remove('racing'); stage.z = stage.full; label(); }
+
 function train(genes = null, why = '') {
+  if (race) endRace();
   crew.forEach(w => w.postMessage({ body, world })); learner = new Learner(GENES, { pop: Math.max(18, cores * 3), sigma: genes ? 0.3 : 0.62, mean: genes, seed: (Math.random() * 1e9) | 0 }); history = []; champ = null; tries = total; resting = 0; busy = false; batch = null;
   if (genes) { champ = { genes: tidy(genes), ...attempt(body, tidy(genes), world), gen: 0, tries: total, why }; learner.best = { score: champ.score, genes: champ.genes, gen: 0 }; history.push({ score: champ.score, far: champ.far, genes: champ.genes, tries: total, why }); }
   else { first ||= learner.ask().map(tidy)[0]; }
   play(genes ? champ : { genes: first, tries: 1, gen: 0, first: true }); chart(); schedule();
 }
-function play(run) { showing = run; now = new Creature(body, run.genes, world); now.start = null; stage.begin(0); bank = 0; dust = []; tell(); }
+function play(run) { if (race) endRace(); showing = run; now = new Creature(body, run.genes, world); now.start = null; stage.begin(0); bank = 0; dust = []; tell(); }
 const nth = n => n.toLocaleString('en');
 function tell() {
-  const s = showing; if (!s) return; $('say').textContent = s.first ? (s.again ? 'This was its very first try.' : 'Its very first try. It has no idea what it’s doing.') : s.why === 'taught' ? `Somebody taught it this.${learner ? ' It’s still practising.' : ''}` : s.why === 'ground' ? 'New ground. Let’s see if it can cope.' : `Try ${nth(s.tries)}.${learner ? ' Still practising.' : ' That’s as good as it gets, for now.'}`;
+  const s = showing; label(); if (!s) return; if (!race) $('say').textContent = s.first ? (s.again ? 'This was its very first try.' : 'Its very first try. It has no idea what it’s doing.') : s.why === 'taught' ? `Somebody taught it this.${learner ? ' It’s still practising.' : ''}` : s.why === 'ground' ? 'New ground. Let’s see if it can cope.' : `Try ${nth(s.tries)}.${learner ? ' Still practising.' : ' That’s as good as it gets, for now.'}`;
   $('cap').textContent = champ ? `Best in ${LIFE - 1} seconds: ${Math.max(0, champ.far).toFixed(1)} metres, ${champ.tries ? `after ${nth(champ.tries)} tries` : 'and it came like that'}` : 'Trying things out…'; $('first').disabled = !first;
 }
 let puff = 0;
 function loop(t) {
   raf = requestAnimationFrame(loop); if (document.body.dataset.view !== 'walk' || !now) { last = t; return; } const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; bank += dt;
-  while (bank >= 1 / HZ) { bank -= 1 / HZ; const was = now.touch.slice(); now.step(); if (now.start === null && now.t > 0.9) now.start = now.at; if (puff <= 0) for (let i = 0; i < now.n; i++) if (now.touch[i] && !was[i] && now.py[i] - now.y[i] > 1.6) { dust.push({ x: now.x[i], y: now.world.ground(now.x[i]), t: 0 }); step(now.py[i] - now.y[i]); puff = 0.07; break; } puff -= 1 / HZ; }
-  const c = now, far = c.start === null ? 0 : (c.at - c.start) / METRE; stage.draw(c.at + 60, dt);
-  g_dust(dt); actor.draw(stage.g, c, stage.X, stage.Y, 1, dt);
+  while (bank >= 1 / HZ) { bank -= 1 / HZ; const was = now.touch.slice(); now.step(); if (race) { race.foe.step(); if (race.start === null && race.foe.t > 0.9) race.start = race.foe.at; } if (now.start === null && now.t > 0.9) now.start = now.at; if (puff <= 0) for (let i = 0; i < now.n; i++) if (now.touch[i] && !was[i] && now.py[i] - now.y[i] > 1.6) { dust.push({ x: now.x[i], y: now.world.ground(now.x[i]), t: 0 }); step(now.py[i] - now.y[i]); puff = 0.07; break; } puff -= 1 / HZ; }
+  const c = now, far = race ? running() : c.start === null ? 0 : (c.at - c.start) / METRE;
+  if (race) { // both in the picture, theirs on the far side of the track
+    const gap = Math.abs(race.foe.at - c.at), z = Math.max(0.3, Math.min(stage.full, (stage.w * 0.36) / (gap / 2 + 190))); stage.z += (z - stage.z) * Math.min(1, dt * 3); stage.draw((race.foe.at + c.at) / 2 + 60, dt); race.actor.draw(stage.g, race.foe, stage.X, stage.Y, 1, dt); actor.draw(stage.g, c, stage.X, y => stage.Y(y) + 26 * stage.z, 1, dt); tagged(race.foe, 'Them', 0); tagged(c, 'You', 26);
+  } else { stage.draw(c.at + 60, dt); g_dust(dt); actor.draw(stage.g, c, stage.X, stage.Y, 1, dt); }
   if (t - told > 90) { told = t; $('big').value = far.toFixed(1); }
   // when a run is over, show the newest champion; if there's nothing better, let it run on
-  const s = showing, long = s.first ? 5.2 : c.t > LIFE + 26 ? 0 : 6.5; if (c.t > long && (s.first ? champ : champ && champ !== s && champ.score > (s.score ?? -9) * 1.04 + 0.1 || c.t > LIFE + 26)) play(champ || s);
+  if (race) return; const s = showing, long = s.first ? 5.2 : c.t > LIFE + 26 ? 0 : 6.5; if (c.t > long && (s.first ? champ : champ && champ !== s && champ.score > (s.score ?? -9) * 1.04 + 0.1 || c.t > LIFE + 26)) play(champ || s);
 }
 function g_dust(dt) { const g = stage.g; g.strokeStyle = stage.dark ? '#d9d9e6' : '#8a7a63'; g.lineWidth = 2.5; for (const d of dust) { d.t += dt; const k = d.t / 0.35; if (k > 1) continue; g.globalAlpha = 1 - k; const X = stage.X(d.x), Y = stage.Y(d.y); g.beginPath(); for (const s of [-1, 1]) { g.moveTo(X + s * (6 + k * 14), Y - 4 - k * 6); g.lineTo(X + s * (12 + k * 20), Y - 8 - k * 14); } g.stroke(); } g.globalAlpha = 1; dust = dust.filter(d => d.t < 0.35); }
 
@@ -103,7 +129,8 @@ $('chart').onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1, Home: -
 
 for (const [id, w] of Object.entries(WORLDS)) { const b = document.createElement('button'); b.type = 'button'; b.id = 'world-' + id; b.textContent = w.name; b.onclick = () => { if (id === world) return; setWorld(id); if (document.body.dataset.view === 'walk') train(champ?.genes || null, 'ground'); }; $('worlds').append(b); }
 function setWorld(id) { world = id; stage.set(id); document.body.classList.toggle('dark', stage.dark); [...$('worlds').children].forEach(b => b.setAttribute('aria-pressed', b.id === 'world-' + id)); }
-$('back').onclick = () => { learner = null; clearTimeout(waitT); now = null; if (location.hash) history_clean(); view('draw'); settle(); };
+function leave() { if (race) endRace(); learner = null; clearTimeout(waitT); now = null; if (location.hash) history_clean(); view('draw'); }
+$('back').onclick = () => { leave(); settle(); hint(); };
 const history_clean = () => { try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} };
 $('first').onclick = () => { if (first) play({ genes: first, tries: 1, first: true, again: true }); };
 
@@ -125,7 +152,7 @@ function step(v) { if (!ac || !body || document.hidden) return; const t = ac.cur
 function fit() { const p = $('panel').getBoundingClientRect(); stage.resize(p.height + (innerWidth <= 760 ? 34 : 40)); chart(); }
 addEventListener('resize', () => { if (document.body.dataset.view === 'walk') fit(); else paint(); }); new ResizeObserver(() => { if (!live && document.body.dataset.view === 'draw') paint(); }).observe($('easel'));
 $('wake').onclick = () => start(); setWorld('grass'); settle(); requestAnimationFrame(loop);
-const opened = () => { const l = unpack(location.hash); if (!l || !buildBody(l.strokes)) return; if (strokes.length) keep(); strokes = l.strokes; eyes = l.eyes; setWorld(l.world); settle(); start(l.genes); };
+const opened = () => { const l = unpack(location.hash); if (!l || !buildBody(l.strokes)) return; if (strokes.length) keep(); rival = null; given = l.genes; strokes = l.strokes; eyes = l.eyes; setWorld(l.world); settle(); start(l.genes); };
 opened(); addEventListener('hashchange', opened);
 document.fonts?.ready.then(() => { if (document.body.dataset.view === 'draw') paint(); });
-window.firstSteps = { get now() { return now; }, get champ() { return champ; }, get tries() { return tries; }, get history() { return history; }, get showing() { return showing; }, play, calm, get body() { return body; } };
+window.firstSteps = { get now() { return now; }, get champ() { return champ; }, get tries() { return tries; }, get history() { return history; }, get showing() { return showing; }, get race() { return race; }, get rival() { return rival; }, play, calm, get body() { return body; } };

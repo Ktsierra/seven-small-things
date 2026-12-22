@@ -17,7 +17,7 @@
 <body data-view="draw">
 
 <main id="draw">
-  <header><h1>Draw something. It will learn to walk.</h1><p id="hint">Legs help, but they aren’t required.</p></header>
+  <header><h1>Draw something. It will learn to walk.</h1><p id="hint">Legs help, but they aren’t required.</p><button id="drop" type="button" hidden>Forget the race</button></header>
   <div id="easel">
     <canvas id="pad" aria-label="Paper. Draw a creature here."></canvas>
     <p id="ghost" aria-hidden="true">Draw here</p>
@@ -37,7 +37,7 @@
     <figure><canvas id="chart" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="How far it got, try by try. Choose a moment to see how it walked then."></canvas><figcaption id="cap"></figcaption></figure>
     <div id="controls">
       <div id="worlds" role="group" aria-label="Where to walk"></div>
-      <div class="row"><button id="back" type="button">Draw another</button><button id="first" type="button">Show its first try</button><button id="link" type="button">Copy a link to it</button><button id="save" type="button">Save a picture</button></div>
+      <div class="row"><button id="back" type="button">Draw another</button><button id="race" type="button">Race it against another</button><button id="first" type="button">Show its first try</button><button id="link" type="button">Copy a link to it</button><button id="save" type="button">Save a picture</button></div>
     </div>
   </div>
   <p id="toast" role="status"></p>

@@ -4,7 +4,7 @@ html, body { height: 100%; } [hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 500 17px/1.45 var(--font); overflow: hidden; }
 h1 { margin: 0; font-size: clamp(30px, 4.4vw, 60px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; } p { margin: 0; }
 button { font: 700 16px/1.1 var(--font); color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 14px 11px 15px 10px / 11px 15px 10px 14px; min-height: 46px; padding: 4px 16px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button:hover:not(:disabled) { background: var(--sun); } button:disabled { opacity: .4; cursor: default; } button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+button:hover:not(:disabled) { background: var(--sun); } button:disabled { opacity: .4; cursor: default; } button[aria-pressed=true] { background: var(--ink); color: var(--paper); } button.go:not(:disabled) { background: var(--red); color: var(--paper); } button.go:hover:not(:disabled) { background: var(--ink); }
 :focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 main, section { position: absolute; inset: 0; display: none; }
@@ -21,6 +21,8 @@ main, section { position: absolute; inset: 0; display: none; }
 #box .row button { flex: 1 1 auto; }
 #wake { justify-self: center; font-size: 28px; font-weight: 800; min-height: 66px; padding: 6px 44px; background: var(--red); color: var(--paper); border-width: 4px; } #wake:hover:not(:disabled) { background: var(--ink); }
 #zoo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; justify-content: center; } #zoo button { border: 0; background: none; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; padding: 0 8px; min-height: 44px; } #zoo button:hover { background: none; color: var(--red); }
+
+#drop { min-height: 40px; font-size: 15px; margin-top: 6px; } .racing #big { color: var(--red); } .racing.dark #big { color: var(--sun); } .racing #say { font-size: clamp(20px, 2.4vw, 30px); }
 
 #stage { width: 100%; height: 100%; display: block; }
 #score { position: absolute; left: clamp(16px, 4vw, 48px); top: clamp(64px, 11vh, 104px); font-weight: 800; font-size: clamp(20px, 2.4vw, 30px); } #big { font-size: clamp(64px, 10vw, 124px); line-height: .9; letter-spacing: -.04em; margin-right: 10px; font-variant-numeric: tabular-nums; } #say { font-size: clamp(16px, 1.7vw, 20px); font-weight: 700; margin-top: 8px; max-width: 24em; }

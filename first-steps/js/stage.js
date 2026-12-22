@@ -11,7 +11,7 @@ const TILE = 640;
 
 export class Stage {
   constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.cam = 0; this.world = 'grass'; this.marks = []; }
-  resize(foot) { const r = this.cv.getBoundingClientRect(); this.d = Math.min(2, devicePixelRatio || 1); this.w = r.width; this.h = r.height; this.cv.width = this.w * this.d; this.cv.height = this.h * this.d; this.base = this.h - foot; this.z = Math.max(0.42, Math.min(1.15, Math.min(this.w / 900, (this.h - foot) / 520))); this.paint(); }
+  resize(foot) { const r = this.cv.getBoundingClientRect(); this.d = Math.min(2, devicePixelRatio || 1); this.w = r.width; this.h = r.height; this.cv.width = this.w * this.d; this.cv.height = this.h * this.d; this.base = this.h - foot; this.z = this.full = Math.max(0.42, Math.min(1.15, Math.min(this.w / 900, (this.h - foot) / 520))); this.paint(); }
   set(world) { this.world = world; this.paint(); }
   get dark() { return !!LOOK[this.world].dark; }
 

@@ -17,6 +17,11 @@ while you watch.
 Then try it on hills, on stairs, on ice or on the Moon. A link remembers both the drawing and
 everything it learned.
 
+**Race your friends.** Send somebody that link. They press *Draw one to race it*, draw their own, let it
+practise until it's fast enough, and race yours over eight seconds. Then they send theirs back.
+
+![A dog and a worm race for eight seconds](docs/race.gif)
+
 ## Run it
 
 No build step and no dependencies.
