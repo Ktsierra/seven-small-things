@@ -1,0 +1,127 @@
+import { SHEET, buildBody, scan } from './body.js';
+import { Creature, WORLDS, GENES, LIFE, HZ, METRE, attempt } from './world.js';
+import { Learner } from './learn.js';
+import { Actor, colourIn } from './actor.js';
+import { Stage } from './stage.js';
+import { CRAYONS, wax, rub, sheet } from './crayon.js';
+import { ZOO } from './zoo.js';
+import { pack, unpack, tidy } from './share.js';
+
+const $ = id => document.getElementById(id), framed = self !== top, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view = v => { document.body.dataset.view = v; };
+
+// ---------------------------------------------------------------- drawing
+let strokes = [], eyes = [], undo = [], colour = 0, sticking = false, live = null, world = 'grass';
+const pad = $('pad'), pg = pad.getContext('2d'); let done = null;       // finished strokes, already coloured in
+CRAYONS.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.id = 'crayon-' + i; b.style.setProperty('--c', c); b.setAttribute('aria-label', ['Red', 'Pink', 'Yellow', 'Brown', 'Green', 'Orange', 'Blue', 'Purple', 'Black'][i]); b.innerHTML = '<i></i>'; b.onclick = () => { colour = i; sticking = false; tools(); }; $('crayons').append(b); });
+function tools() { [...$('crayons').children].forEach((b, i) => b.setAttribute('aria-pressed', !sticking && i === colour)); $('eye').setAttribute('aria-pressed', sticking); $('undo').disabled = !undo.length; $('clear').disabled = !strokes.length && !eyes.length; $('wake').disabled = !strokes.length; $('ghost').hidden = !!strokes.length || !!live; }
+const settle = () => { done = strokes.length ? colourIn(strokes, scan(strokes)) : null; tools(); paint(); };
+function eyeball(g, e) { g.fillStyle = '#fffefb'; g.strokeStyle = '#2b2a33'; g.lineWidth = 3; g.beginPath(); g.arc(e.x, e.y, e.r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#2b2a33'; g.beginPath(); g.arc(e.x + e.r * 0.25, e.y + e.r * 0.2, e.r * 0.5, 0, 7); g.fill(); }
+function paint() {
+  const r = pad.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); if (!r.width) return; pad.width = r.width * d; pad.height = r.height * d; const k = pad.width / SHEET.w; pg.setTransform(k, 0, 0, k, 0, 0); pg.clearRect(0, 0, SHEET.w, SHEET.h);
+  if (done) pg.drawImage(done, -70, -70, SHEET.w + 140, SHEET.h + 140); if (live) wax(pg, live.p, CRAYONS[live.c], live.w, strokes.length + 2); eyes.forEach(e => eyeball(pg, e));
+}
+const at = e => { const r = pad.getBoundingClientRect(); return [Math.max(8, Math.min(SHEET.w - 8, ((e.clientX - r.left) / r.width) * SHEET.w)), Math.max(8, Math.min(SHEET.h - 8, ((e.clientY - r.top) / r.height) * SHEET.h))]; };
+const keep = () => { undo.push([strokes.slice(), eyes.slice()]); if (undo.length > 60) undo.shift(); };
+pad.addEventListener('pointerdown', e => { if (live || e.button) return; e.preventDefault(); const p = at(e); if (sticking) { keep(); eyes = [...eyes.slice(-11), { x: Math.round(p[0] / 4) * 4, y: Math.round(p[1] / 4) * 4, r: 14 }]; tools(); paint(); return; } pad.setPointerCapture(e.pointerId); live = { c: colour, w: 26, p: [...p], id: e.pointerId }; tools(); paint(); });
+pad.addEventListener('pointermove', e => { if (!live || live.id !== e.pointerId) return; for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = at(q), n = live.p.length; if (Math.hypot(p[0] - live.p[n - 2], p[1] - live.p[n - 1]) > 4) live.p.push(...p); } paint(); });
+const lift = e => { if (!live || live.id !== e.pointerId) return; const s = { c: live.c, w: live.w, p: live.p }; live = null; if (s.p.length === 2) s.p.push(s.p[0] + 4, s.p[1]); keep(); strokes = [...strokes, s].slice(-60); settle(); };
+pad.addEventListener('pointerup', lift); pad.addEventListener('pointercancel', lift);
+$('eye').onclick = () => { sticking = !sticking; tools(); };
+$('undo').onclick = () => { if (undo.length) { [strokes, eyes] = undo.pop(); settle(); } };
+$('clear').onclick = () => { keep(); strokes = []; eyes = []; settle(); };
+addEventListener('keydown', e => { if (document.body.dataset.view === 'draw' && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } });
+for (const [id, z] of Object.entries(ZOO)) { const b = document.createElement('button'); b.type = 'button'; b.id = 'zoo-' + id; b.textContent = z.name; b.onclick = () => { keep(); strokes = structuredClone(z.strokes); eyes = structuredClone(z.eyes); settle(); }; $('zoo').append(b); }
+
+// ---------------------------------------------------------------- learning
+const cores = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)); let crew = [], job = 0, learner = null, body = null, picture = null, history = [], champ = null, first = null, tries = 0, resting = 0, busy = false;
+function hire() {
+  if (crew.length) return; try { for (let i = 0; i < cores; i++) { const w = new Worker(new URL('./trainer.js', import.meta.url), { type: 'module' }); w.onmessage = got; w.onerror = () => { crew.forEach(x => x.terminate()); crew = []; busy = false; }; crew.push(w); } } catch { crew = []; }
+}
+let batch = null;
+function generation() {
+  if (busy || !learner) return; const t = learner.ask().map(tidy); if (!first) { first = t[0]; } batch = { id: ++job, t, s: new Array(t.length), left: 0 }; busy = true; const n = Math.ceil(t.length / Math.max(1, crew.length));
+  if (!crew.length) { const b = batch; let i = 0; const one = () => { if (batch !== b) return; const end = performance.now() + 9; while (i < b.t.length && performance.now() < end) { b.s[i] = attempt(body, b.t[i], world); i++; } if (i < b.t.length) setTimeout(one, 8); else finish(b); }; one(); return; }
+  for (let i = 0, w = 0; i < t.length; i += n, w++) { batch.left++; crew[w].postMessage({ id: batch.id, from: i, tries: t.slice(i, i + n) }); }
+}
+function got(e) { const m = e.data; if (!batch || m.id !== batch.id) return; m.scores.forEach((s, i) => { batch.s[m.from + i] = s; }); if (--batch.left === 0) finish(batch); }
+function finish(b) {
+  busy = false; batch = null; if (!learner) return; const was = learner.best?.score ?? -1e9; learner.tell(b.t, b.s.map(q => q.score)); tries += b.t.length; const best = learner.best;
+  if (best.score > was + 0.005) { champ = { genes: best.genes, score: best.score, far: b.s[b.t.indexOf(b.t.find((_, i) => b.s[i].score === best.score))].far, gen: history.length + 1, tries }; resting = 0; } else resting++;
+  history.push({ score: best.score, far: champ.far, genes: champ.genes, tries }); chart();
+  // stuck in a rut: spread out again around the best idea so far
+  if (resting > 0 && resting % 34 === 0 || learner.sigma < 0.03) learner.reset(champ.genes, 0.35 + 0.25 * Math.random());
+  if (resting > 260) { learner = null; tell(); return; } schedule();
+}
+let waitT = 0; function schedule() { clearTimeout(waitT); if (document.hidden || document.body.dataset.view !== 'walk') return; waitT = setTimeout(generation, history.length < 12 ? 130 : resting > 60 ? 160 : 12); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && learner && !busy) schedule(); });
+
+// ---------------------------------------------------------------- the show
+const stage = new Stage($('stage')); let actor = null, ghost = null, now = null, raf = 0, last = 0, bank = 0, told = 0, showing = null, dust = [];
+function start(genes = null) {
+  // go through the packed form, so what we train is exactly what a link will contain
+  const d = unpack(pack({ strokes, eyes: eyes.length ? eyes : guessEyes(), world })); body = buildBody(d.strokes);
+  if (!body) { $('hint').textContent = 'That’s too small to have muscles. Draw it bigger.'; return; } $('hint').textContent = 'Legs help, but they aren’t required.';
+  shared = d; picture = colourIn(d.strokes, body); actor = new Actor(body, picture, d.eyes); ghost = new Actor(body, picture, d.eyes); view('walk'); fit(); hire(); train(genes);
+}
+let shared = null;
+function guessEyes() { const s = scan(strokes); if (!s.box) return []; const { x0, x1, y0, y1 } = s.box, r = Math.max(9, Math.min(17, (x1 - x0) * 0.05)); let best = null; for (let y = y0 + r; y < y0 + (y1 - y0) * 0.6; y += 8) for (let x = x1 - r; x > x0 + (x1 - x0) * 0.35; x -= 8) { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) n += s.solid[Math.floor((y + j * r * 0.5) / 4) * s.FW + Math.floor((x + i * r * 0.5) / 4)] || 0; const q = n * 10 + (x - x0) / (x1 - x0) * 40 - (y - y0) / (y1 - y0) * 60; if (n > 15 && (!best || q > best.q)) best = { x, y, q }; } if (!best) return []; const w = r * 2.5, two = s.solid[Math.floor(best.y / 4) * s.FW + Math.floor((best.x - w) / 4)]; return (two ? [{ x: best.x - w, y: best.y, r }, { x: best.x, y: best.y, r }] : [{ x: best.x, y: best.y, r }]).map(e => ({ x: Math.round(e.x), y: Math.round(e.y), r })); }
+
+function train(genes = null, spread = 0.62) {
+  crew.forEach(w => w.postMessage({ body, world })); learner = new Learner(GENES, { pop: Math.max(18, cores * 3), sigma: genes ? 0.3 : spread, mean: genes, seed: (Math.random() * 1e9) | 0 }); history = []; champ = null; tries = 0; resting = 0; first = null; busy = false; batch = null;
+  if (genes) { champ = { genes: tidy(genes), ...attempt(body, tidy(genes), world), gen: 0, tries: 0 }; learner.best = { score: champ.score, genes: champ.genes, gen: 0 }; first = null; history.push({ score: champ.score, far: champ.far, genes: champ.genes, tries: 0 }); }
+  const t = learner.ask().map(tidy); first = genes ? tidy(new Array(GENES).fill(0).map(() => (Math.random() - 0.5) * 1.6)) : t[0]; play(genes ? champ : { genes: first, tries: 1, gen: 0, first: true }); chart(); schedule();
+}
+function play(run) { showing = run; now = new Creature(body, run.genes, world); now.start = null; stage.begin(0); bank = 0; dust = []; tell(); }
+const nth = n => n.toLocaleString('en');
+function tell() {
+  const s = showing; if (!s) return; $('say').textContent = s.first ? (s.again ? 'This was its very first try.' : 'Its very first try. It has no idea what it’s doing.') : s.tries === 0 ? 'Somebody taught it this. It’s still practising.' : `Try ${nth(s.tries)}.${learner ? ' Still practising.' : ' That’s as good as it gets, for now.'}`;
+  $('cap').textContent = champ ? `Best in ${LIFE - 1} seconds: ${Math.max(0, champ.far).toFixed(1)} metres, after ${nth(Math.max(champ.tries, 1))} tries` : 'Trying things out…'; $('first').disabled = !first;
+}
+let puff = 0;
+function loop(t) {
+  raf = requestAnimationFrame(loop); if (document.body.dataset.view !== 'walk' || !now) { last = t; return; } const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; bank += dt;
+  while (bank >= 1 / HZ) { bank -= 1 / HZ; const was = now.touch.slice(); now.step(); if (now.start === null && now.t > 0.9) now.start = now.at; if (puff <= 0) for (let i = 0; i < now.n; i++) if (now.touch[i] && !was[i] && now.py[i] - now.y[i] > 1.6) { dust.push({ x: now.x[i], y: now.world.ground(now.x[i]), t: 0 }); step(now.py[i] - now.y[i]); puff = 0.07; break; } puff -= 1 / HZ; }
+  const c = now, far = c.start === null ? 0 : (c.at - c.start) / METRE; stage.draw(c.at + 60, dt);
+  g_dust(dt); actor.draw(stage.g, c, stage.X, stage.Y, 1, dt);
+  if (t - told > 90) { told = t; $('big').value = far.toFixed(1); }
+  // when a run is over, show the newest champion; if there's nothing better, let it run on
+  const s = showing, long = s.first ? 5.2 : c.t > LIFE + 26 ? 0 : 6.5; if (c.t > long && (s.first ? champ : champ && champ !== s && champ.score > (s.score ?? -9) * 1.04 + 0.1 || c.t > LIFE + 26)) play(champ || s);
+}
+function g_dust(dt) { const g = stage.g; g.strokeStyle = stage.dark ? '#d9d9e6' : '#8a7a63'; g.lineWidth = 2.5; for (const d of dust) { d.t += dt; const k = d.t / 0.35; if (k > 1) continue; g.globalAlpha = 1 - k; const X = stage.X(d.x), Y = stage.Y(d.y); g.beginPath(); for (const s of [-1, 1]) { g.moveTo(X + s * (6 + k * 14), Y - 4 - k * 6); g.lineTo(X + s * (12 + k * 20), Y - 8 - k * 14); } g.stroke(); } g.globalAlpha = 1; dust = dust.filter(d => d.t < 0.35); }
+
+function chart() {
+  const c = $('chart'), d = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d'); if (!w) return; c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+  const n = history.length; tell(); if (n < 2) return; const top = Math.max(1, ...history.map(q => q.far)) * 1.08, X = i => 6 + (i / Math.max(1, n - 1)) * (w - 14), Y = v => h - 6 - (Math.max(0, v) / top) * (h - 14), p = []; const step = Math.max(1, Math.floor(n / 90)); for (let i = 0; i < n; i += step) p.push(X(i), Y(history[i].far)); p.push(X(n - 1), Y(history[n - 1].far));
+  g.strokeStyle = '#e3ded4'; g.lineWidth = 2; for (let m = 5; m < top; m += top > 30 ? 10 : 5) { g.beginPath(); g.moveTo(4, Y(m)); g.lineTo(w - 4, Y(m)); g.stroke(); }
+  wax(g, p, CRAYONS[shared?.strokes[0]?.c ?? 0], 7, 4); g.fillStyle = '#2b2a33'; g.beginPath(); g.arc(X(n - 1), Y(history[n - 1].far), 5, 0, 7); g.fill();
+}
+$('chart').onclick = e => { if (history.length < 2) return; const r = $('chart').getBoundingClientRect(), i = Math.max(0, Math.min(history.length - 1, Math.round(((e.clientX - r.left - 6) / (r.width - 14)) * (history.length - 1)))); const q = history[i]; play({ genes: q.genes, score: q.score, far: q.far, tries: q.tries, gen: i }); };
+
+for (const [id, w] of Object.entries(WORLDS)) { const b = document.createElement('button'); b.type = 'button'; b.id = 'world-' + id; b.textContent = w.name; b.onclick = () => { if (id === world) return; const g = champ?.genes; setWorld(id); if (g) { train(g); $('say').textContent = 'New ground. Let’s see if it can cope.'; } }; $('worlds').append(b); }
+function setWorld(id) { world = id; stage.set(id); document.body.classList.toggle('dark', stage.dark); [...$('worlds').children].forEach(b => b.setAttribute('aria-pressed', b.id === 'world-' + id)); }
+$('back').onclick = () => { learner = null; clearTimeout(waitT); now = null; if (location.hash) history_clean(); view('draw'); settle(); };
+const history_clean = () => { try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} };
+$('first').onclick = () => { if (first) play({ genes: first, tries: 1, first: true, again: true }); };
+
+// ---------------------------------------------------------------- showing off
+let toastT = 0; const toast = t => { $('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').textContent = ''; }, 3200); };
+$('link').hidden = framed; $('link').onclick = async () => { const u = location.href.split('#')[0] + '#' + pack({ ...shared, world, genes: (champ || showing).genes }); try { await navigator.clipboard.writeText(u); toast('Copied. The link remembers everything it learned.'); } catch { toast('Copying is blocked here.'); } };
+let saver = null; if (framed) { $('save').hidden = true; window.claude?.use?.('downloads').then(d => { saver = d; $('save').hidden = !d; }).catch(() => {}); }
+$('save').onclick = () => {
+  // a strip of poses: where it was every so often, over its best run
+  const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;left:-9999px;width:1400px;height:700px'; document.body.append(c); const s = new Stage(c); s.world = world; s.resize(150); s.d = 1; c.width = 1400; c.height = 700; s.paint(); const run = new Creature(body, (champ || showing).genes, world), a = new Actor(body, picture, shared.eyes); for (let i = 0; i < HZ * 1.2; i++) run.step(); const x0 = run.at; const wide = body.nx * body.size;
+  const poses = []; for (let i = 0; i < HZ * 14 && poses.length < 6; i++) { run.step(); if (run.at - x0 > poses.length * Math.max(170, wide * 0.8)) { const q = Object.create(run); q.x = run.x.slice(); q.y = run.y.slice(); poses.push(q); } } const end = poses.length ? poses[poses.length - 1].at : run.at; s.z = Math.min(1, 1180 / (end - x0 + wide + 120)); s.cam = x0 - wide / 2 + (1400 * 0.36 - 70) / s.z; s.draw(s.cam, 0); (poses.length ? poses : [run]).forEach((q, i) => a.draw(s.g, q, s.X, s.Y, i === poses.length - 1 || !poses.length ? 1 : 0.28 + 0.1 * i));
+  const g = s.g; g.textAlign = 'left'; g.fillStyle = s.dark ? '#fffbe8' : '#2b2a33'; g.font = '800 84px "Playpen Sans", cursive'; g.fillText(`${Math.max(0, champ?.far ?? 0).toFixed(1)} metres`, 50, 180); g.font = '700 30px "Playpen Sans", cursive'; g.fillText(`I drew it. It learned to walk in ${nth(champ?.tries || tries)} tries.`, 54, 230);
+  c.toBlob(async blob => { c.remove(); const filename = 'first-steps.png'; if (saver) { try { await saver.save({ filename, data: blob }); toast('Saved.'); } catch { toast('Not saved.'); } return; } const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = filename; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); toast('Saved as first-steps.png'); });
+};
+let ac = null; addEventListener('pointerdown', () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} });
+function step(v) { if (!ac || !body || document.hidden) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; const f = 90 + 5200 / (body.nx * body.size + 20) * (0.9 + Math.random() * 0.2); o.frequency.setValueAtTime(f * 1.7, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05); g.gain.setValueAtTime(Math.min(0.09, v * 0.012), t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.1); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.12); }
+
+// ---------------------------------------------------------------- begin
+function fit() { const p = $('panel').getBoundingClientRect(); stage.resize(p.height + (innerWidth <= 760 ? 34 : 40)); chart(); }
+addEventListener('resize', () => { if (document.body.dataset.view === 'walk') fit(); else paint(); }); new ResizeObserver(() => { if (!live && document.body.dataset.view === 'draw') paint(); }).observe($('easel'));
+$('wake').onclick = () => start(); setWorld('grass'); settle(); requestAnimationFrame(loop);
+const link = unpack(location.hash); if (link && buildBody(link.strokes)) { strokes = link.strokes; eyes = link.eyes; setWorld(link.world); settle(); start(link.genes); }
+document.fonts?.ready.then(() => { if (document.body.dataset.view === 'draw') paint(); });
+window.firstSteps = { get now() { return now; }, get champ() { return champ; }, get tries() { return tries; }, get history() { return history; }, get showing() { return showing; }, play, calm, get body() { return body; } };

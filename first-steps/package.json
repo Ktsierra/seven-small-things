@@ -1,0 +1,12 @@
+{
+  "name": "first-steps",
+  "version": "1.0.0",
+  "description": "Draw a creature and watch it learn to walk",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test"
+  }
+}
