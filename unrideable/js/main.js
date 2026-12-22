@@ -108,8 +108,9 @@ function duel() { // what the dare looks like on the bench
   const b = $('duel'); b.hidden = !sent && !rival; b.textContent = rival ? 'Forget their bicycle' : 'Draw my own and race it';
   $('hint').textContent = rival ? 'Theirs will ride along as a ghost. Draw something better.' : sent ? 'Someone sent you this bicycle. Ride it, or fix it first.' : HINT;
 }
-$('duel').onclick = () => { if (rival) { rival = null; sent = null; duel(); return; } rival = structuredClone(sent); clean(); paint(); };
-function clean() { sent = null; remember(); drawing = blank(); choose('frame'); duel(); if (location.hash) try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} }
+$('duel').onclick = () => { if (rival) { rival = null; sent = null; duel(); return; } clean(); paint(); };
+function clean() { if (sent && !rival) rival = structuredClone(sent);        // after trying theirs, a new one is an answer to it
+  remember(); drawing = blank(); choose('frame'); duel(); if (location.hash) try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} }
 $('clear').onclick = () => { clean(); paint(); };
 addEventListener('keydown', e => { if (document.body.dataset.view === 'draw' && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } });
 for (const [id, s] of Object.entries(SAMPLES)) {

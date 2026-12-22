@@ -2,7 +2,7 @@
 const pick = (list, seed) => list[Math.abs(Math.round(seed * 97)) % list.length];
 
 export function verdict(ride) {
-  const r = ride.report, res = ride.result, m = Math.round(res.metres), did = k => res.events.some(e => e.what === k);
+  const r = ride.report, res = ride.result, m = Math.floor(res.metres), did = k => res.events.some(e => e.what === k);
   const tubes = ride.report.tubes;
   const bent = ride.maxBend > 0.3;
   let head, sub;

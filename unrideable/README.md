@@ -66,6 +66,8 @@ rides 30 of them. At least 24 have to finish, and none may stop before halfway.
 as a ghost. The physics always gives the same ride for the same drawing, so what you race is exactly what
 they rode.
 
+![Their pale ghost goes off the cliff at the hairpin](docs/race.gif)
+
 Bicycles are shared as links. The whole drawing fits in about 80 characters after the `#`.
 You always ride the packed version, so whoever opens your link gets exactly your ride.
 
