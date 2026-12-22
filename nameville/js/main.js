@@ -1,6 +1,7 @@
 import { Globe, PAPERS } from './globe.js';
 import { slug, words } from './letters.js';
 import { play, stop, clink } from './tune.js';
+import { Film, canFilm } from './film.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), input = $('name'), framed = self !== top;
@@ -20,7 +21,9 @@ if (fromLink) { $('who').textContent = 'Someone built you a town'; $('note').tex
 
 // ---------------------------------------------------------------- layout
 const wide = () => innerWidth > 820 && innerWidth > innerHeight;
+let film = null;
 function fit() {
+  if (film) return;
   const w = innerWidth, h = innerHeight;
   globe.resize(w, h, wide() ? { x: w * 0.235, y: 0, zoom: 1.02 } : { x: 0, y: h * 0.005, zoom: h < 700 ? 0.8 : 0.92 });
 }
@@ -119,12 +122,23 @@ function wrap(i) {
 $('link').onclick = async () => { const s = slug(name); if (!s) return toast('It needs a name first.'); try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s); toast('Link copied. Send it to them.'); } catch { toast('Copying is blocked here.'); } };
 if (framed) $('link').hidden = true;     // inside claude.ai the page's own Share button does this
 let saver = null;
-if (framed) { $('save').hidden = true; window.claude?.use?.('downloads').then(d => { saver = d; $('save').hidden = !d; }).catch(() => {}); }
+if (framed) { $('save').hidden = $('film').hidden = true; window.claude?.use?.('downloads').then(d => { saver = d; $('save').hidden = !d; $('film').hidden = !d || !canFilm(); }).catch(() => {}); } else $('film').hidden = !canFilm();
 $('save').onclick = async () => {
-  const filename = `${slug(name) || 'nameville'}.png`, blob = await (await fetchData(globe.picture())); 
+  await hand(await fetchData(globe.picture()), `${slug(name) || 'nameville'}.png`);
+};
+async function hand(blob, filename) {
   if (saver) { try { await saver.save({ filename, data: blob }); toast('Saved.'); } catch { toast('Not saved.'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Saved as ' + filename);
+}
+$('film').onclick = async () => {
+  if (film) return film.cancel(); if (!words(name).length) return toast('It needs a name first.');
+  await document.fonts.ready; if (tuneT) $('tune').click(); const lock = on => { input.disabled = on; for (const b of document.querySelectorAll('#tools button')) if (b.id !== 'film') b.disabled = on; canvas.style.objectFit = on ? 'contain' : ''; canvas.style.objectPosition = on && wide() ? '100% 50%' : ''; };
+  lock(true); stir(1.1);
+  try { film = new Film(globe, input.value.trim(), getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#fff1d8', name); toast('Filming. Keep this page in front, and listen.'); const v = await film.done; film = null; lock(false); fit(); await hand(v, `${slug(name)}.${v.type.includes('mp4') ? 'mp4' : 'webm'}`); }
+  catch (e) { film = null; lock(false); fit(); toast(e.message === 'cancelled' ? 'Stopped filming.' : 'This browser couldn’t film it. Save a picture instead.'); }
+  $('film').textContent = 'Save a video';
 };
+document.addEventListener('visibilitychange', () => { if (document.hidden) film?.cancel(); });
 function fetchData(url) { const [h, b] = url.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Blob([u], { type: h.match(/:(.*?);/)[1] }); }
 
 // ---------------------------------------------------------------- go
@@ -132,6 +146,6 @@ let saved = 0; try { saved = +localStorage.getItem('nameville-paper') || 0; } ca
 fit(); fitName(); wrap(PAPERS[saved] ? saved : 0); globe.setTown(name); stir(fromLink ? 1.1 : 0.55);
 document.fonts?.load?.('700 100px "Sansita Swashed"').then(() => { globe.plaque(name, globe.town.plan); fitName(); }).catch(() => {});
 let last = 0;
-function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016); last = t; physics(dt); globe.frame(dt); }
+function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016); last = t; physics(dt); globe.frame(dt); if (film) { if (film.roll()) shake(); $('film').textContent = `Stop (${Math.min(99, Math.round((film.t / film.long) * 100))}%)`; } }
 requestAnimationFrame(loop);
-window.nameville = { globe, shake, physics };
+window.nameville = { globe, shake, physics, get film() { return film; } };

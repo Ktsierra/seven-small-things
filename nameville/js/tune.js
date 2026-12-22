@@ -26,14 +26,18 @@ export function melody(text) {
   return notes;
 }
 
-let ac, playing = [];
+let ac, bus, playing = [];
+// everything goes through one place, so a film can listen in
+function wake() { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (!bus) { bus = ac.createGain(); bus.connect(ac.destination); } ac.resume(); }
+/** What you hear, as a track for a video. */
+export function listen() { wake(); const d = ac.createMediaStreamDestination(); bus.connect(d); return { track: d.stream.getAudioTracks()[0], done() { bus.disconnect(d); } }; }
 export function stop() { for (const o of playing) try { o.stop(); } catch {} playing = []; }
 export function play(text) {
-  ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); stop();
+  wake(); stop();
   const notes = melody(text), beat = 0.27, t0 = ac.currentTime + 0.1;
   const out = ac.createGain(); out.gain.value = 0.32;
   const echo = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain(); echo.delayTime.value = 0.21; fb.gain.value = 0.34; wet.gain.value = 0.35;
-  out.connect(ac.destination); out.connect(echo); echo.connect(fb).connect(echo); echo.connect(wet).connect(ac.destination);
+  out.connect(bus); out.connect(echo); echo.connect(fb).connect(echo); echo.connect(wet).connect(bus);
   for (const k of notes) {
     const f = 440 * 2 ** ((k.n - 69) / 12), t = t0 + k.at * beat + (Math.random() - 0.5) * 0.012, len = k.long ? 2.6 : 1.7;
     for (const [mul, vol, d] of [[1, 1, len], [2.0, 0.28, len * 0.5], [5.4, 0.16, 0.16], [8.9, 0.06, 0.07]]) {     // comb of a music box
@@ -44,5 +48,5 @@ export function play(text) {
 }
 export function clink(v) {
   if (!ac || v < 0.15) return; const t = ac.currentTime;
-  for (const f of [2300, 3650]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(Math.min(0.05, v * 0.03), t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.25); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.3); }
+  for (const f of [2300, 3650]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(Math.min(0.05, v * 0.03), t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.25); o.connect(g).connect(bus); o.start(t); o.stop(t + 0.3); }
 }

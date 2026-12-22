@@ -16,7 +16,7 @@ p { margin: 0; }
 #note { max-width: 26em; text-wrap: balance; }
 #tools { display: flex; flex-wrap: wrap; gap: 10px; }
 button { font: 700 18px/1 "Sansita", Georgia, serif; min-height: 48px; padding: 0 20px; color: var(--paper); background: var(--ink); border: 0; border-radius: 24px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button:hover { background: #ffc25a; color: #3a1512; }
+button:hover { background: #ffc25a; color: #3a1512; } button:disabled { opacity: .45; cursor: default; }
 #shake { background: var(--base); color: #fff1d8; }
 #shake:hover { background: #ffc25a; color: #3a1512; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }

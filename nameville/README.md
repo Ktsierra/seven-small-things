@@ -15,6 +15,10 @@ blizzard. Wind up the music box and it plays a tune made from the letters.
 The name lives in the link (`#merry-christmas-mum`), so sending someone their own town is
 just sending a URL.
 
+**Or send it as a video.** Type *Merry Christmas Mum*, press *Save a video*, and you get a short film: the
+globe is shaken, the snow comes down, and her own tune plays. It's recorded in the browser, so nothing is
+uploaded. [Here's one](docs/greeting.mp4).
+
 ![The whole alphabet](docs/alphabet.png)
 
 ## Run it
