@@ -48,9 +48,11 @@ export function reel(pattern, yarn, y, mine, size = 1080) {
 /** Films it in real time and returns the video. */
 export function movie(pattern, yarn, y, mine, tick = () => {}) {
   return new Promise((ok, no) => {
-    const type = film(), { canvas, frame } = reel(pattern, yarn, y, mine), bits = []; frame(0); const stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14e6 }); let start = 0;
-    rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; rec.onerror = no; rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); ok(new Blob(bits, { type: type.split(';')[0] })); };
-    const step = now => { start ||= now; const t = (now - start) / 1000; try { frame(Math.min(t, RUNS)); } catch (e) { rec.stop(); no(e); return; } tick(Math.min(1, t / RUNS)); if (t < RUNS + 0.1) requestAnimationFrame(step); else rec.stop(); };
+    const type = film(), { canvas, frame } = reel(pattern, yarn, y, mine), bits = []; frame(0); const stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14e6 }); let start = 0, away = 0;
+    // nothing is drawn while the page is hidden, so stop the film as well and carry on afterwards
+    const seen = () => { if (rec.state === 'inactive') return; if (document.hidden) { away = performance.now(); rec.pause(); } else if (away) { start += performance.now() - away; away = 0; rec.resume(); } }; document.addEventListener('visibilitychange', seen);
+    rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; rec.onerror = no; rec.onstop = () => { document.removeEventListener('visibilitychange', seen); stream.getTracks().forEach(t => t.stop()); ok(new Blob(bits, { type: type.split(';')[0] })); };
+    const step = now => { if (away) return requestAnimationFrame(step); start ||= now; const t = (now - start) / 1000; try { frame(Math.min(t, RUNS)); } catch (e) { rec.stop(); no(e); return; } tick(Math.min(1, t / RUNS)); if (t < RUNS + 0.1) requestAnimationFrame(step); else rec.stop(); };
     rec.start(500); requestAnimationFrame(step);
   });
 }
