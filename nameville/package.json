@@ -1,0 +1,12 @@
+{
+  "name": "nameville",
+  "version": "1.0.0",
+  "description": "A snow globe with a town built from your name",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test"
+  }
+}
