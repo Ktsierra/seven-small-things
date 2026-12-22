@@ -1,0 +1,12 @@
+{
+  "name": "unrideable",
+  "version": "1.0.0",
+  "description": "Draw a bicycle from memory. Then ride it.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test"
+  }
+}
