@@ -32,7 +32,7 @@ With Docker:
 docker build -t longline . && docker run -p 8080:8080 -v longline:/data longline
 ```
 
-Behind a proxy, add `-proxied` so people are told apart by their real address.
+The image is 7 MB. Behind a proxy, add `-proxied` so people are told apart by their real address.
 
 ## How it works
 
