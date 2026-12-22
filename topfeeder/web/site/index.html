@@ -63,7 +63,7 @@ topfeeder</pre><p>Use a terminal with 24-bit colour, such as Windows Terminal, i
   const NAMED = { Tab: 1, ArrowDown: 1, ArrowRight: 1, ArrowUp: 2, ArrowLeft: 2, Enter: 13, Escape: 27, Backspace: 8 };
   let asked = 0; const ask = on => { asked = on ? performance.now() : 0; $('yes').hidden = !on; };
   function start(m) {
-    x = m.instance.exports; size(); x.open(cols, rows); ready = true; requestAnimationFrame(loop); cv.focus({ preventScroll: true });
+    x = m.instance.exports; size(); x.open(cols, rows); ready = true; requestAnimationFrame(loop); if (self === top) cv.focus({ preventScroll: true });
     addEventListener('resize', size);
     addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || $('how').open || e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return; if (e.key === 'Tab' && document.activeElement !== cv) return; const k = e.shiftKey && e.key === 'Tab' ? 2 : NAMED[e.key] ?? (e.key.length === 1 ? e.key : null); if (k === null) return; e.preventDefault(); press(k); if (k === 'k' || k === 'K') ask(true); else ask(false); });
     const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / cw), Math.floor((e.clientY - r.top) / ch)]; };
