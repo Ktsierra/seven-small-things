@@ -27,7 +27,8 @@ export function chart(pattern, yarn, y) {
 
 // ---------------------------------------------------------------- film
 /** What this browser can record. MP4 is what other places accept, so that comes first. */
-export const film = () => (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? '' : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '');
+// WebKit makes H.264 when asked for a plain MP4, and can hand back an empty file when asked for it by name
+export const film = () => (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? '' : [.../Apple/.test(navigator.vendor) ? ['video/mp4'] : [], 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '');
 const HOLD = 0.5, KNIT = 3.6, SHOW = 3.2; export const RUNS = HOLD + KNIT + SHOW;
 const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
@@ -51,7 +52,7 @@ export function movie(pattern, yarn, y, mine, tick = () => {}) {
     const type = film(), { canvas, frame } = reel(pattern, yarn, y, mine), bits = []; frame(0); const stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14e6 }); let start = 0, away = 0;
     // nothing is drawn while the page is hidden, so stop the film as well and carry on afterwards
     const seen = () => { if (rec.state === 'inactive') return; if (document.hidden) { away = performance.now(); rec.pause(); } else if (away) { start += performance.now() - away; away = 0; rec.resume(); } }; document.addEventListener('visibilitychange', seen);
-    rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; rec.onerror = no; rec.onstop = () => { document.removeEventListener('visibilitychange', seen); stream.getTracks().forEach(t => t.stop()); ok(new Blob(bits, { type: type.split(';')[0] })); };
+    rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; rec.onerror = no; rec.onstop = () => { document.removeEventListener('visibilitychange', seen); stream.getTracks().forEach(t => t.stop()); const b = new Blob(bits, { type: type.split(';')[0] }); b.size < 5000 ? no(new Error('empty')) : ok(b); };
     const step = now => { if (away) return requestAnimationFrame(step); start ||= now; const t = (now - start) / 1000; try { frame(Math.min(t, RUNS)); } catch (e) { rec.stop(); no(e); return; } tick(Math.min(1, t / RUNS)); if (t < RUNS + 0.1) requestAnimationFrame(step); else rec.stop(); };
     rec.start(500); requestAnimationFrame(step);
   });
