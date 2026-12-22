@@ -3,10 +3,11 @@ import { COLS, ROWS, inside, SLEEVE } from './chart.js';
 import { Sweater, SHAPE } from './sweater.js';
 
 const HEAD = '"Bagel Fat One", sans-serif', TEXT = 'Gabarito, sans-serif';
+const headline = (y, mine) => (mine ? `My ${y.name}, in ugly commits` : y.who ? `${y.who}’s ${y.name}, in ugly commits` : 'Ugly Commits');
 export function picture(pattern, yarn, y, mine) {
   const u = 11.4, s = new Sweater(pattern, yarn, u); s.knit(9999); const c = document.createElement('canvas'); c.width = 2400; c.height = 2400; const g = c.getContext('2d'); g.fillStyle = yarn.wall; g.fillRect(0, 0, 2400, 2400);
   const w = document.createElement('canvas'); w.width = s.W; w.height = s.Hh; s.draw(w.getContext('2d')); const x = (2400 - s.W) / 2; g.save(); g.shadowColor = '#0007'; g.shadowBlur = 70; g.shadowOffsetY = 50; g.drawImage(w, x, 90); g.restore();
-  g.fillStyle = '#fff1d6'; g.textAlign = 'center'; g.font = `400 150px ${HEAD}`; g.fillText(mine ? `My ${y.name}, in ugly commits` : y.who ? `${y.who}’s ${y.name}, in ugly commits` : 'Ugly Commits', 1200, 2050, 2200); g.font = `500 52px ${TEXT}`; g.fillText('Every motif is a number. Trees are months, squares are days, the red nose is the busiest', 1200, 2160, 2240); g.fillText(`weekday, and each stripe on the sleeve is ${pattern.marks.each === 1 ? 'a day' : `${pattern.marks.each} days`} of the longest streak (${y.streak.n}).`, 1200, 2230, 2240); void SHAPE; return c;
+  g.fillStyle = '#fff1d6'; g.textAlign = 'center'; g.font = `400 150px ${HEAD}`; g.fillText(headline(y, mine), 1200, 2050, 2200); g.font = `500 52px ${TEXT}`; g.fillText('Every motif is a number. Trees are months, squares are days, the red nose is the busiest', 1200, 2160, 2240); g.fillText(`weekday, and each stripe on the sleeve is ${pattern.marks.each === 1 ? 'a day' : `${pattern.marks.each} days`} of the longest streak (${y.streak.n}).`, 1200, 2230, 2240); void SHAPE; return c;
 }
 
 const MARKS = ['', '·', '×', '○', '■', '', '△', '+', '◇', '●'], NAMES = ['Main', 'Light', 'Bright', 'Second bright', 'Dark', 'Square, no commits', 'Square, a few', 'Square, some', 'Square, many', 'Square, a lot'];
@@ -22,4 +23,34 @@ export function chart(pattern, yarn, y) {
   piece(pattern.body, X, Y, inside); const sx = X + COLS * S + gap, sy = Y + (ROWS - SLEEVE.rows) * T; piece(pattern.right, sx, sy, () => true); g.font = `700 32px ${TEXT}`; g.fillText('Sleeve, make two', sx, sy - 20);
   let k = 0; for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) { const px = sx + (k % 2) * 420, py = Y + 6 + Math.floor(k / 2) * 58; g.fillStyle = yarn.c[i]; g.fillRect(px, py, 44, 38); g.strokeStyle = '#22201e'; g.lineWidth = 2; g.strokeRect(px, py, 44, 38); g.fillStyle = dark(yarn.c[i]) ? '#fff' : '#000'; g.textAlign = 'center'; g.font = '22px Arial'; g.fillText(MARKS[i], px + 22, py + 27); g.textAlign = 'left'; g.fillStyle = '#22201e'; g.font = `500 27px ${TEXT}`; g.fillText(NAMES[i], px + 58, py + 29); k++; }
   g.font = `500 27px ${TEXT}`; g.fillText('Any wool will do. That’s the point.', X, c.height - 36); return c;
+}
+
+// ---------------------------------------------------------------- film
+/** What this browser can record. MP4 is what other places accept, so that comes first. */
+export const film = () => (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? '' : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '');
+const HOLD = 0.5, KNIT = 3.6, SHOW = 3.2; export const RUNS = HOLD + KNIT + SHOW;
+const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+
+/** Paints second t of the film. It opens on the finished sweater, because that frame becomes the thumbnail. */
+export function reel(pattern, yarn, y, mine, size = 1080) {
+  const u = (size * 0.94) / SHAPE.w, done = new Sweater(pattern, yarn, u), work = new Sweater(pattern, yarn, u), c = document.createElement('canvas'), w = document.createElement('canvas'), g = c.getContext('2d'), h = w.getContext('2d'); c.width = c.height = size; w.width = done.W; w.height = done.Hh; done.knit(ROWS);
+  // soft shadows are the slow part, so the finished sweater gets its shadow once, not in every frame
+  const hung = document.createElement('canvas'), k = hung.getContext('2d'), pad = Math.round(size * 0.09); hung.width = done.W + pad * 2; hung.height = done.Hh + pad * 2;
+  const hang = (to, x, y) => { to.save(); to.shadowColor = '#0006'; to.shadowBlur = size * 0.03; to.shadowOffsetY = size * 0.02; to.drawImage(w, x, y); to.restore(); }; done.draw(h); hang(k, pad, pad);
+  const frame = t => {
+    const knitting = t >= HOLD && t < HOLD + KNIT, after = t - HOLD - KNIT, sway = after > 0 ? 0.035 * Math.sin(after * 5.2) * Math.exp(-after * 1.1) : 0, words = t < HOLD ? 1 : smooth(after / 0.5);
+    g.fillStyle = yarn.wall; g.fillRect(0, 0, size, size); g.save(); g.translate(size / 2, size * 0.075 + 12 * u);
+    if (knitting) { work.knit(((t - HOLD) / KNIT) * ROWS * 0.995); work.draw(h); g.drawImage(w, -w.width / 2, -12 * u); } else { g.rotate(sway); g.drawImage(hung, -w.width / 2 - pad, -12 * u - pad); } g.restore();
+    if (words) { g.globalAlpha = words; g.fillStyle = '#fff1d6'; g.textAlign = 'center'; g.font = `400 ${size * 0.066}px ${HEAD}`; g.fillText(headline(y, mine), size / 2, size * 0.885, size * 0.92); g.font = `500 ${size * 0.028}px ${TEXT}`; g.fillText('Every tree, square, stripe and red nose is a number.', size / 2, size * 0.94, size * 0.92); g.globalAlpha = 1; }
+  };
+  return { canvas: c, frame };
+}
+/** Films it in real time and returns the video. */
+export function movie(pattern, yarn, y, mine, tick = () => {}) {
+  return new Promise((ok, no) => {
+    const type = film(), { canvas, frame } = reel(pattern, yarn, y, mine), bits = []; frame(0); const stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14e6 }); let start = 0;
+    rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; rec.onerror = no; rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); ok(new Blob(bits, { type: type.split(';')[0] })); };
+    const step = now => { start ||= now; const t = (now - start) / 1000; try { frame(Math.min(t, RUNS)); } catch (e) { rec.stop(); no(e); return; } tick(Math.min(1, t / RUNS)); if (t < RUNS + 0.1) requestAnimationFrame(step); else rec.stop(); };
+    rec.start(500); requestAnimationFrame(step);
+  });
 }

@@ -3,7 +3,7 @@ import { knit, day, ROWS } from './chart.js';
 import { YARNS } from './wool.js';
 import { Sweater, SHAPE } from './sweater.js';
 import { label } from './label.js';
-import { picture, chart } from './paper.js';
+import { picture, chart, movie, film } from './paper.js';
 
 const $ = id => document.getElementById(id), cv = $('sweater'), g = cv.getContext('2d');
 const framed = self !== top, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,13 +64,20 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('c
 
 // ---------------------------------------------------------------- keeping it
 let toastT = 0; const toast = t => { $('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').textContent = ''; }, 4000); };
-let saver = null; if (framed) { $('save').hidden = $('chart').hidden = $('link').hidden = true; window.claude?.use?.('downloads').then(d => { saver = d; $('save').hidden = $('chart').hidden = !d; }).catch(() => {}); }
+let saver = null; $('film').hidden = !film(); if (framed) { $('save').hidden = $('film').hidden = $('chart').hidden = $('link').hidden = true; window.claude?.use?.('downloads').then(d => { saver = d; $('save').hidden = $('chart').hidden = !d; $('film').hidden = !d || !film(); }).catch(() => {}); }
 async function keep(make, filename, done) {
-  toast('Just a moment…'); await new Promise(r => setTimeout(r, 40)); await document.fonts.ready; const blob = await new Promise(r => make().toBlob(r, 'image/png'));
+  toast('Just a moment…'); await new Promise(r => setTimeout(r, 40)); await document.fonts.ready; const blob = await new Promise(r => make().toBlob(r, 'image/png')); await hand(blob, filename, done);
+}
+async function hand(blob, filename, done) {
   if (saver) { try { await saver.save({ filename, data: blob }); toast(done); } catch { toast('Not saved.'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); toast(done);
 }
 $('save').onclick = () => keep(() => picture(pattern, YARNS[yarn], y, whose === 'mine'), 'ugly-commits.png', 'Saved. Wear it with pride.');
+$('film').onclick = async () => {
+  const b = $('film'); b.disabled = true; toast('Filming. Keep this page in front…'); await document.fonts.ready;
+  try { const v = await movie(pattern, YARNS[yarn], y, whose === 'mine', k => { b.textContent = `Filming ${Math.round(k * 100)}%`; }); await hand(v, `ugly-commits.${v.type.includes('mp4') ? 'mp4' : 'webm'}`, 'Saved. Post it before Christmas.'); } catch { toast('This browser couldn’t film it. Save a picture instead.'); }
+  b.textContent = 'Save a video'; b.disabled = false;
+};
 $('chart').onclick = () => keep(() => chart(pattern, YARNS[yarn], y), 'ugly-commits-knitting-chart.png', 'Saved. If you really knit it, please send a photo.');
 $('link').onclick = async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname + '#' + pack(y, yarn)); toast('Copied. The whole year is in the link.'); } catch { toast('Copying is blocked here.'); } };
 

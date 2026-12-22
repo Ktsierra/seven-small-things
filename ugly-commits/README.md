@@ -14,7 +14,7 @@ Every motif on it is real data:
 
 The care label has the rest. *Longest streak, 12 days. Do not stretch any further.*
 
-You can save it as a picture, or as a **knitting chart** you could really knit from: 108 stitches by
+You can save it as a picture, as a seven-second **video** of it being knitted, or as a **knitting chart** you could really knit from: 108 stitches by
 146 rows, with symbols and a key.
 
 ## Get yours
@@ -53,7 +53,7 @@ No dependencies, no build step.
 | `js/wool.js` | Draws one stitch: two plump strands, twisted plies and stray hairs, in 10 colours and 13 shades |
 | `js/sweater.js` | Knits about 20,000 of them, with folds, ribbing, sleeves and a collar |
 | `js/label.js` | The care label |
-| `js/paper.js` | The picture and the knitting chart |
+| `js/paper.js` | The picture, the video and the knitting chart |
 | `bin/ugly-commits.js` | The terminal version. It uses the same pattern |
 
 **Folds without a 3D engine.** Every stitch asks "how much light is there here?" of a function that
