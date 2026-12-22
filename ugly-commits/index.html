@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ugly Commits</title>
+<meta name="claude:search" content="Ugly Commits knits a year of git commits into an ugly Christmas sweater, stitch by stitch. Every motif is real data: twelve trees for the months, the contribution squares across the chest, seven reindeer for the weekdays with a red nose on the busiest, and a stripe on the sleeve for each day of the longest streak. A big red knitted jumper on a hanger against a bottle green wall, with a white care label of statistics.">
+<meta name="description" content="Your year of commits, as an ugly Christmas sweater. Every motif is real data.">
+<meta property="og:title" content="Ugly Commits"><meta property="og:description" content="Your year of commits, as an ugly Christmas sweater. Every motif is real data."><meta property="og:image" content="docs/social.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e5a45">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e5a45'/%3E%3Cpath d='M11 6h10l8 5-3 7-3-1v10H9V17l-3 1-3-7z' fill='%23d8342a'/%3E%3Cpath d='M9 18h14v3H9z' fill='%23fff1d6'/%3E%3Cpath d='M10 13h3v3h-3zm5 0h3v3h-3zm5 0h3v3h-3z' fill='%235fca6d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gabarito:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Ugly Commits</h1>
+    <p id="lead">Your year in git, knitted into a Christmas sweater. Every motif on it is real data.</p>
+    <div class="row"><button id="mine" class="go" type="button">Knit my commits</button></div>
+  </header>
+  <div id="rack"><canvas id="sweater" role="img" tabindex="0"></canvas><p id="tip" role="status" hidden></p></div>
+  <aside>
+    <div id="label"></div>
+    <div class="row" id="yarns" role="group" aria-label="Wool"></div>
+    <div class="row"><button id="save" type="button">Save a picture</button><button id="chart" type="button">Knitting chart</button><button id="link" type="button">Copy a link</button></div>
+    <p id="toast" role="status"></p>
+  </aside>
+</main>
+<dialog id="ask" aria-labelledby="ask-title">
+  <form method="dialog" id="form">
+    <h2 id="ask-title">Whose commits?</h2>
+    <div id="hub">
+      <label for="who">Your GitHub name</label>
+      <div class="pair"><input id="who" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="39"><button id="fetch" class="go" type="button">Knit it</button></div>
+      <p class="small">Your public contributions are read through <a href="https://github.com/grubersjoe/github-contributions-api" target="_blank" rel="noopener">an open source service</a>, because GitHub has no public address for them.</p>
+      <p class="or">Or use the repositories on your computer:</p>
+    </div>
+    <label for="cmd">Run this in a repository</label>
+    <div class="pair"><input id="cmd" type="text" readonly value='git log --all --since="1 year ago" --author="$(git config user.email)" --date=short --format=%ad'><button id="copy" type="button">Copy</button></div>
+    <label for="log">Then paste what it prints</label>
+    <textarea id="log" rows="5" spellcheck="false" placeholder="2026-12-18&#10;2026-12-18&#10;2026-12-17"></textarea>
+    <p class="small">You can add more repositories underneath. Only the dates matter, and they never leave this page.</p>
+    <p id="wrong" role="alert"></p>
+    <div class="row"><button id="paste" class="go" type="button">Knit these</button><button type="submit">Never mind</button></div>
+  </form>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

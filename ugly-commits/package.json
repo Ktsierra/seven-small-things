@@ -1,0 +1,9 @@
+{
+  "name": "ugly-commits",
+  "version": "1.0.0",
+  "description": "Your year of commits, as an ugly Christmas sweater",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "ugly-commits": "bin/ugly-commits.js" },
+  "scripts": { "start": "npx --yes serve .", "test": "node --test" }
+}
