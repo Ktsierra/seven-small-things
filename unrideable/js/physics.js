@@ -132,11 +132,8 @@ export class Ride {
     }
     this.saddle = this.report.saddle ? byKind('saddle') : null;
     this.bars = this.report.bars ? byKind('bars') : null;
-    this.pedals = byKind('pedals');
-    if (this.report.direct) {         // cranks bolted straight to an axle
-      this.nodes.splice(this.nodes.indexOf(this.pedals), 1);
-      this.pedals = this.report.direct === 'front' ? this.front : this.rear;
-    } else if (this.pedals) this.pedals.loose = !this.report.pedals;
+    if (this.report.direct) this.pedals = this.report.direct === 'front' ? this.front : this.rear;   // cranks bolted straight to an axle
+    else { this.pedals = byKind('pedals'); if (this.pedals) this.pedals.loose = !this.report.pedals; }
   }
 
   #rider() {

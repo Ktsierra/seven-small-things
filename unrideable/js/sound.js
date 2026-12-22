@@ -22,6 +22,8 @@ export const sound = {
     crowd.g.gain.setTargetAtTime(cheer * 0.32, t, 0.25); crowd.b.frequency.setTargetAtTime(700 + cheer * 700, t, 0.3);
   },
   quiet() { if (ac) for (const l of [crowd, roll]) l?.g.gain.setTargetAtTime(0, ac.currentTime, 0.2); },
+  /** Nobody wants a cheering crowd from a tab they can't see. */
+  hide(hidden) { if (ac) hidden ? ac.suspend() : ac.resume(); },
   tone(f, at, dur, vol, type = 'sine') { if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur); },
   bell() { for (const at of [0, 0.16]) for (const f of [2093, 3140, 4186]) this.tone(f, at, 0.7, 0.12); },
   snap() { this.tone(180, 0, 0.12, 0.6, 'square'); this.tone(920, 0, 0.06, 0.3, 'triangle'); },

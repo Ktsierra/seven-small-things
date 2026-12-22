@@ -59,10 +59,11 @@ a while to get right:
   a frame with no triangles 2.2. The yield limit sits above that and the rest follows.
 
 **4. Is it fair?** A correct bicycle drawn with a shaky hand should be rewarded. A Monte Carlo
-test jitters a proper bike by up to 24 pixels and rides it: over 80% finish, and the rest
-get at least most of the way.
+test moves every point of a proper bike by up to 12 units each way (the wheels are 164 across) and
+rides 30 of them. At least 24 have to finish, and none may stop before halfway.
 
 Bicycles are shared as links. The whole drawing fits in about 80 characters after the `#`.
+You always ride the packed version, so whoever opens your link gets exactly your ride.
 
 ## Credit where due
 

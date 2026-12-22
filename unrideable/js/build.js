@@ -14,6 +14,7 @@ export const FRONT = { x: 468, y: 262 };
 export const SPACING = 26;      // distance between nodes along a tube
 const SNAP = 30;                // how close is "attached" to a hub, saddle, pedal...
 const CLOSE = 30;               // a loose end this near another tube was meant to touch it
+const AXLE = 26;                // pedals this near a hub sit on its axle, like in 1863
 const WELD = 17;                // how close two tubes must pass to be welded together
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -75,10 +76,15 @@ function insidePolygon(p, poly) {
 
 // ---------------------------------------------------------------- frame -> nodes
 
-// Anchors are the places a tube wants to end: both hubs, saddle, bars, pedals.
+/** Pedals dropped on a hub turn that wheel directly. Which one, if any? */
+export const axleOf = d => (!d.pedals ? null : dist(d.pedals, FRONT) < AXLE ? 'front' : dist(d.pedals, REAR) < AXLE ? 'rear' : null);
+
+// Anchors are the places a tube wants to end: both hubs, saddle, bars, pedals. Pedals on an
+// axle don't get an anchor of their own. They'd compete with the hub for the end of the fork,
+// and whoever lost would be left with a loose wheel.
 function anchorsOf(d) {
   const a = [{ ...REAR, kind: 'rear' }, { ...FRONT, kind: 'front' }];
-  for (const kind of ['saddle', 'bars', 'pedals']) if (d[kind]) a.push({ ...d[kind], kind });
+  for (const kind of ['saddle', 'bars', 'pedals']) if (d[kind] && !(kind === 'pedals' && axleOf(d))) a.push({ ...d[kind], kind });
   return a;
 }
 
@@ -149,7 +155,6 @@ export function buildFrame(drawing) {
   for (const [kind, reach] of [['saddle', 74], ['bars', 74], ['pedals', 52]]) {
     const i = joints.findIndex(j => j.kind === kind);
     if (i < 0 || edges.some(e => e.includes(i))) continue;
-    if (kind === 'pedals' && Math.min(dist(joints[i], REAR), dist(joints[i], FRONT)) < 26) continue;   // cranks on an axle
     const p = joints[i];
     let best = null;
     edges.forEach(([a, b], k) => {
@@ -271,8 +276,7 @@ export function analyse(drawing) {
   const main = component(frame, idx('rear'));
   const has = k => idx(k) >= 0 && main.has(idx(k)) && frame.edges.some(e => e.includes(idx(k)));
   const chain = chainEngages(drawing);
-  const direct = !drawing.pedals ? null
-    : dist(drawing.pedals, FRONT) < 26 ? 'front' : dist(drawing.pedals, REAR) < 26 ? 'rear' : null;
+  const direct = axleOf(drawing);
 
   let drive = 'none';
   if (drawing.pedals) {
@@ -287,7 +291,7 @@ export function analyse(drawing) {
     wheelsJoined: main.has(idx('front')),
     saddle: has('saddle'),
     bars: has('bars'),
-    pedals: has('pedals'),
+    pedals: !!direct || has('pedals'),
     chain: [...chain].sort(),
     direct,
     drive,

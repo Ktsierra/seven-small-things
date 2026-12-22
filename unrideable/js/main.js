@@ -60,15 +60,15 @@ function paint(g = pg, d = drawing) {
   g.strokeStyle = '#c76a80'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(SHEET.w - 58, 372); g.lineTo(SHEET.w - 34, 372); g.moveTo(SHEET.w - 42, 365); g.lineTo(SHEET.w - 34, 372); g.lineTo(SHEET.w - 42, 379); g.stroke();
   drawWheel(g, REAR.x, REAR.y, 0.4); drawWheel(g, FRONT.x, FRONT.y, 1.4);
 
-  const chain = live && tool === 'chain' ? [...d.chain, live] : d.chain;
-  const frame = live && tool === 'frame' ? [...d.frame, live] : d.frame;
+  const chain = live?.kind === 'chain' ? [...d.chain, live] : d.chain;
+  const frame = live?.kind === 'frame' ? [...d.frame, live] : d.frame;
   g.strokeStyle = C.ink; g.lineWidth = 14; for (const s of frame) if (s.length > 1) { spline(g, s); g.stroke(); }
   g.strokeStyle = C.celeste; g.lineWidth = 8; for (const s of frame) if (s.length > 1) { spline(g, s); g.stroke(); }
   g.strokeStyle = C.ink; g.lineWidth = 4; g.setLineDash([6, 6]); for (const s of chain) if (s.length > 1) { spline(g, s); g.stroke(); } g.setLineDash([]);
   if (d.pedals) { const p = d.pedals; g.strokeStyle = C.ink; g.lineWidth = 6; g.beginPath(); g.moveTo(p.x - 20, p.y - 14); g.lineTo(p.x + 20, p.y + 14); g.stroke(); g.fillStyle = C.red; g.fillRect(p.x - 30, p.y - 18, 20, 7); g.fillRect(p.x + 10, p.y + 11, 20, 7); g.fillStyle = C.white; g.lineWidth = 4; g.beginPath(); g.arc(p.x, p.y, 12, 0, 7); g.fill(); g.stroke(); }
   if (d.saddle) saddleShape(g, d.saddle.x, d.saddle.y);
   if (d.bars) barsShape(g, d.bars.x, d.bars.y);
-  $('undo').disabled = $('clear').disabled = !history.length;
+  $('undo').disabled = !history.length; $('clear').disabled = !drawing.frame.length && !drawing.chain.length && !drawing.saddle && !drawing.bars && !drawing.pedals;
 }
 
 const remember = () => { history.push(structuredClone(drawing)); if (history.length > 80) history.shift(); };
@@ -78,7 +78,7 @@ pad.addEventListener('pointerdown', e => {
   if (live || e.button) return;
   e.preventDefault(); pad.setPointerCapture(e.pointerId);
   const p = at(e);
-  if (tool === 'frame' || tool === 'chain') { live = [p]; live.id = e.pointerId; }
+  if (tool === 'frame' || tool === 'chain') { live = [p]; live.id = e.pointerId; live.kind = tool; }
   else {
     remember(); drawing[tool] = p;
     const next = ['saddle', 'bars', 'pedals', 'chain'];
@@ -97,13 +97,15 @@ pad.addEventListener('pointermove', e => {
 });
 const lift = e => {
   if (!live || live.id !== e.pointerId) return;
-  if (live.length > 1) { const s = live.map(({ x, y }) => ({ x, y })); live = null; remember(); drawing[tool].push(s); }
+  if (live.length > 1) { const s = live.map(({ x, y }) => ({ x, y })), kind = live.kind; live = null; remember(); drawing[kind].push(s); }
   live = null; paint();
 };
 pad.addEventListener('pointerup', lift); pad.addEventListener('pointercancel', lift);
 
 $('undo').onclick = () => { if (history.length) { drawing = history.pop(); paint(); } };
-$('clear').onclick = () => { remember(); drawing = blank(); choose('frame'); paint(); };
+const HINT = $('hint').textContent;
+function clean() { remember(); drawing = blank(); choose('frame'); $('hint').textContent = HINT; if (location.hash) try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} }
+$('clear').onclick = () => { clean(); paint(); };
 addEventListener('keydown', e => { if (document.body.dataset.view === 'draw' && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } });
 for (const [id, s] of Object.entries(SAMPLES)) {
   const b = document.createElement('button'); b.type = 'button'; b.id = 'sample-' + id; b.textContent = s.name;
@@ -116,14 +118,14 @@ const scene = new Scene($('stage'));
 let ride = null, raf = 0, last = 0, bank = 0, photo = null, slow = 1;
 
 const CALLS = { snap: 'Snap', bend: 'Creak', 'straight-on': 'It won’t turn', 'chain-off': 'Chain’s off', turned: 'It turns', finish: 'Arrivo!' };
-function call(text) { const c = $('call'); c.textContent = text; c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); }
+let callT = 0; function call(text) { const c = $('call'); c.textContent = text; c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); clearTimeout(callT); callT = setTimeout(() => c.classList.remove('show'), 1500); }
 
 function view(v) { document.body.dataset.view = v; if (v === 'draw') { paint(); } }
 
 function begin() {
   cancelAnimationFrame(raf);
   sound.start(); sound.bell();
-  ride = new Ride(drawing);
+  ride = new Ride(unpack(pack(drawing)));        // exactly what a link would hold, so a shared bicycle rides the same
   ride.onsnap = l => { scene.burst((l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2); sound.snap(); };
   ride.onevent = what => {
     if (CALLS[what] && !(ride.fallen && what !== 'snap')) call(CALLS[what]);
@@ -131,6 +133,7 @@ function begin() {
     if (what === 'finish') { sound.fanfare(); shoot(); }
     if (what === 'fall') { sound.crash(); scene.burst(ride.hip.x, ride.hip.y, 12); slow = calm ? 1 : 0.28; shootAt = ride.time + 0.22; }
   };
+  $('skip').disabled = false; $('skip').textContent = 'Skip to the paper';
   photo = null; shootAt = 0; slow = 1; bank = 0; last = 0; endAt = 0;
   view('ride'); scene.resize(); scene.begin(ride);
   $('call').classList.remove('show');
@@ -177,7 +180,17 @@ function mini() {
   g.fillStyle = C.red; g.beginPath(); g.arc(X(m), Y(m), 7, 0, 7); g.fill(); g.strokeStyle = C.white; g.lineWidth = 2.5; g.stroke();
 }
 
-$('skip').onclick = () => { while (!ride.over) { ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); } finish(); };
+// the rest of the ride, as fast as it goes, in slices short enough to keep the page alive
+$('skip').onclick = () => {
+  const mine = ride; cancelAnimationFrame(raf); sound.quiet(); $('skip').disabled = true; $('skip').textContent = 'Going to press…';
+  const slice = () => {
+    if (ride !== mine) return;
+    for (const end = performance.now() + 12; !ride.over && performance.now() < end;) { ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); }
+    $('dist').value = Math.floor(ride.result.metres); mini();
+    if (ride.over) finish(); else setTimeout(slice);
+  };
+  slice();
+};
 
 // ---------------------------------------------------------------- the paper
 let result = null;
@@ -195,7 +208,7 @@ async function finish() {
 }
 
 $('again').onclick = () => view('draw');
-$('fresh').onclick = () => { remember(); drawing = blank(); choose('frame'); view('draw'); };
+$('fresh').onclick = () => { clean(); view('draw'); };
 $('replay').onclick = begin;
 $('go').onclick = begin;
 
@@ -219,8 +232,13 @@ $('mute').onclick = () => { const on = sound.toggle(); $('mute').textContent = o
 // ---------------------------------------------------------------- start
 addEventListener('resize', () => { scene.resize(); if (document.body.dataset.view === 'draw') paint(); });
 new ResizeObserver(() => { if (!live && document.body.dataset.view === 'draw') paint(); }).observe($('sheet'));
-const shared = unpack(location.hash);
-if (shared) { drawing = shared; $('hint').textContent = 'Someone sent you this bicycle. Ride it, or fix it first.'; }
-icons(); paint();
+function opened() {
+  const d = unpack(location.hash); if (!d) return;
+  cancelAnimationFrame(raf); sound.quiet(); ride = null; live = null; if (history.length) remember();
+  drawing = d; $('hint').textContent = 'Someone sent you this bicycle. Ride it, or fix it first.'; view('draw');
+}
+addEventListener('hashchange', opened);
+document.addEventListener('visibilitychange', () => sound.hide(document.hidden));
+icons(); paint(); opened();
 document.fonts?.ready.then(() => paint());
 window.unrideable = { get ride() { return ride; }, set(d) { drawing = structuredClone(d); paint(); }, begin };
