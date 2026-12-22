@@ -101,6 +101,7 @@ func (h *Hub) Run(stop <-chan struct{}) {
 			for a, t := range h.lastAt {
 				if now.Sub(t) > h.rules.Rest+10*time.Minute {
 					delete(h.lastAt, a)
+					h.moved = true // and with it, who goes first
 				}
 			}
 		case <-stop:

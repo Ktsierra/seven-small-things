@@ -7,7 +7,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, framed = se
 const IDEAS = ['a whale', 'your street', 'a very long cat', 'the sea', 'a teapot', 'someone waving', 'a snail in a hurry', 'your name', 'a rollercoaster', 'the last thing you ate', 'a bird', 'a city at night', 'spaghetti', 'a face', 'a mountain with a secret', 'an umbrella', 'a dinosaur', 'your handwriting, but huge', 'a bicycle', 'a cup of coffee', 'a ghost', 'a shoe', 'a wave', 'a castle', 'a word that rhymes with line', 'a dog on a lead', 'a cactus', 'the way home', 'a heart, badly', 'nothing in particular'];
 
 // ---------------------------------------------------------------- the line, as we know it
-const chunks = new Map(), loading = new Set();
+const chunks = new Map(), loading = new Set(); let met = false, era = 0;      // era: answers to questions from before a change don't count
 let count = 0, end = { x: 0, y: 500 }, length = 0, pages = [], live = null, busy = false, here = 1, waiting = 0, source = null;
 let mine = new Set(); const KEY = 'long-line-mine'; try { mine = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch {}
 
@@ -18,7 +18,7 @@ function prepare(c) { // positions and shapes for drawing
 }
 async function need(k) {
   if (k < 0 || k * CHUNK >= count || chunks.has(k) || loading.has(k)) return; loading.add(k);
-  try { const c = await source.chunk(k); if (c) chunks.set(k, prepare(c)); } catch {} finally { setTimeout(() => loading.delete(k), chunks.has(k) ? 0 : 1500); }
+  const was = era; try { const c = await source.chunk(k); if (c && was === era) chunks.set(k, prepare(c)); } catch {} finally { setTimeout(() => loading.delete(k), chunks.has(k) ? 0 : 1500); }
 }
 const chunkAt = x => { let lo = 0, hi = pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pages[m] <= x) lo = m; else hi = m - 1; } return Math.max(0, lo); };
 const bitOf = n => chunks.get(Math.floor((n - 1) / CHUNK))?.bits[(n - 1) % CHUNK];
@@ -26,7 +26,9 @@ const bitOf = n => chunks.get(Math.floor((n - 1) / CHUNK))?.bits[(n - 1) % CHUNK
 function hear(m) {
   switch (m.t) {
     case 'hi': {
-      if (m.count !== count) { source.pages().then(p => { pages = p; }).catch(() => {}); const k = Math.floor(count / CHUNK); for (const key of chunks.keys()) if (key >= k) chunks.delete(key); }
+      if (m.count !== count) source.pages().then(p => { pages = p; }).catch(() => {});
+      // anything may have changed while we were away. Asking again is cheap, the server says “same as before”
+      if (met || m.count !== count) { chunks.clear(); era++; } met = true;
       count = m.count; end = m.end; length = m.length; here = m.here; waiting = m.waiting; busy = !!m.busy; live = m.live ? { x: end.x, y: end.y, p: [...m.live], at: walk(end, m.live) } : null;
       need(Math.floor((count - 1) / CHUNK)); if (state === 'loading' || state === 'lost') set('idle'); if (wants) { wants = false; ask(); } break;
     }
@@ -42,7 +44,7 @@ function hear(m) {
     case 'yours': mine.add(m.n); try { localStorage.setItem(KEY, JSON.stringify([...mine].slice(-500))); } catch {} pen = null; lastMine = m.n; set('proud'); break;
     case 'place': place = m.place; if (state !== 'yours' && state !== 'drawing') set('waiting'); break;
     case 'go': pen = new Pen(end); sent = 0; clock = { wait: m.wait, draw: m.draw, from: performance.now() }; replay = null; follow = true; vel = 0; drag = null; $('track').onpointermove = null; hover = null; $('tag').hidden = true; set('yours'); chime(); break;
-    case 'fixed': chunks.delete(Math.floor((m.n - 1) / CHUNK)); break;
+    case 'fixed': era++; chunks.delete(Math.floor((m.n - 1) / CHUNK)); break;
     case 'lost': busy = false; live = null; pen = null; set('lost'); break;
   }
   stats();
