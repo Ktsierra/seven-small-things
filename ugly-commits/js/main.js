@@ -88,5 +88,5 @@ const refit = () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (!s || 
 let sizeT = 0; addEventListener('resize', refit); if (window.ResizeObserver) new ResizeObserver(refit).observe($('rack')); addEventListener('hashchange', opened);
 // WebKit can get here before the style sheet does, and then the sweater would be measured for an empty page
 const css = document.querySelector('link[href*="style.css"]'), dressed = !css || css.sheet ? null : new Promise(r => { css.onload = css.onerror = r; setTimeout(r, 3000); });
-(async () => { await dressed; try { await Promise.race([document.fonts.load('20px "Bagel Fat One"', 'Ugly'), new Promise(r => setTimeout(r, 1500))]); } catch {} dye(0); if (!opened()) wear(sample(), 'sample'); requestAnimationFrame(loop); })();
+(async () => { await dressed; const settled = document.readyState === 'complete' ? Promise.resolve() : new Promise(r => addEventListener('load', r, { once: true })); try { await Promise.race([settled.then(() => document.fonts.load('20px "Bagel Fat One"', 'Ugly')), new Promise(r => setTimeout(r, 1500))]); } catch {} dye(0); if (!opened()) wear(sample(), 'sample'); requestAnimationFrame(loop); })();
 window.uglyCommits = { get year() { return y; }, get sweater() { return s; }, get knitting() { return knitting; }, wear, build, finish() { rows = 9999; } };
