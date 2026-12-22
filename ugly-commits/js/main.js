@@ -83,6 +83,10 @@ $('link').onclick = async () => { try { await navigator.clipboard.writeText(loca
 
 // ---------------------------------------------------------------- begin
 const opened = () => { const l = unpack(location.hash); if (!l) return false; let own = /[?&]mine\b/.test(location.search); try { own ||= localStorage.getItem(OWN) === location.hash; } catch {} dye(YARNS[l.yarn] ? l.yarn : 0); wear(l.year, own ? 'mine' : 'theirs'); if (own) keepOwn(); return true; };
-let sizeT = 0; addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (s && Math.abs(room() * scale - s.u) > 0.05) build(false); }, 120); }); addEventListener('hashchange', opened);
-(async () => { try { await Promise.race([document.fonts.load('20px "Bagel Fat One"', 'Ugly'), new Promise(r => setTimeout(r, 1500))]); } catch {} dye(0); if (!opened()) wear(sample(), 'sample'); requestAnimationFrame(loop); })();
+// a new size starts a new sweater, but carries on from the same row
+const refit = () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (!s || Math.abs(room() * scale - s.u) <= 0.05) return; const row = rows, busy = knitting; build(busy); if (busy) rows = row; }, 120); };
+let sizeT = 0; addEventListener('resize', refit); if (window.ResizeObserver) new ResizeObserver(refit).observe($('rack')); addEventListener('hashchange', opened);
+// WebKit can get here before the style sheet does, and then the sweater would be measured for an empty page
+const css = document.querySelector('link[href*="style.css"]'), dressed = !css || css.sheet ? null : new Promise(r => { css.onload = css.onerror = r; setTimeout(r, 3000); });
+(async () => { await dressed; try { await Promise.race([document.fonts.load('20px "Bagel Fat One"', 'Ugly'), new Promise(r => setTimeout(r, 1500))]); } catch {} dye(0); if (!opened()) wear(sample(), 'sample'); requestAnimationFrame(loop); })();
 window.uglyCommits = { get year() { return y; }, get sweater() { return s; }, get knitting() { return knitting; }, wear, build, finish() { rows = 9999; } };
