@@ -1,0 +1,19 @@
+[package]
+name = "topfeeder"
+version = "1.0.0"
+edition = "2021"
+description = "A process monitor where every process is a fish"
+license = "MIT"
+keywords = ["terminal", "tui", "top", "htop", "aquarium"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+crossterm = "0.29"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
