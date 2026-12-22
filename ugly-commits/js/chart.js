@@ -95,14 +95,14 @@ export function knit(y) {
   // seven reindeer, one a weekday. The busiest has the red nose
   marks.deer = r; for (let j = 0; j < 16; j++) b.row(r + j, () => (j === 0 || j === 15 ? 4 : 1)); y.weekdays.forEach((n, w) => { const x = w * 15 + 3 + (w > 3 ? 1 : 0), it = w === y.topWeekday && y.total, note = `${WEEKDAYS[w]}s: ${many(n)}${it ? '. That’s why its nose is red' : ''}`; b.box(w * 15 + 1, r, 15, 15, note); b.stamp(DEER, x, r + 2, ch => (ch === '#' || ch === 'o' ? (it ? 6 : 4) : -1), note); if (it) for (const [i, j] of [[9, 7], [10, 7], [9, 8], [10, 8]]) b.set(x + i, r + 2 + j, 0, note); });
   r += 16; plain(1); waves(1, 2); plain(2);
-  // snow at the shoulders, a flake for every tenth part of the year with commits in it
-  marks.flakes = r; const flakes = Math.round((y.active / y.days.length) * 9), note = `${y.active} days with commits`;
-  for (let k = 0; k < 9; k++) { const on = k < flakes, at = [4, 0, 8, 2, 6, 1, 7, 3, 5][k]; b.stamp(FLAKE, at * 12, r, on ? 1 : 4, note); }
+  // snow at the shoulders: six flakes for a year with commits every day, none under the collar
+  marks.flakes = r; const flakes = y.active ? Math.max(1, Math.round((y.active / y.days.length) * 6)) : 0, note = `${y.active} days with commits`;
+  for (let k = 0; k < 6; k++) { const on = k < flakes, at = [0, 8, 1, 7, 2, 6][k]; b.stamp(FLAKE, at * 12, r, on ? 1 : 4, note); }
   r += 13; for (let j = r; j < ROWS; j++) b.row(j, x => ((x + (j % 8 < 4 ? 0 : 3)) % 6 === 2 && j % 4 === 1 ? 1 : -1));
   marks.top = r;
 
   // sleeves: a stripe for every day of the longest streak
-  const sleeve = () => { const p = new Piece(SLEEVE.cols, SLEEVE.rows); ribbing(p, 11); const n = y.streak.n, room = SLEEVE.rows - 16, step = Math.max(2, Math.min(9, Math.floor(room / Math.max(1, n)))), fit = Math.min(n, Math.floor(room / step)), note = n ? `Longest streak: ${many(n, 'day')}, a stripe for each${fit < n ? ' (as far as the sleeve goes)' : ''}` : 'No streak yet'; for (let k = 0; k < fit; k++) for (let j = 0; j < Math.max(1, Math.floor(step / 2)); j++) p.row(14 + k * step + j, () => [2, 1, 7, 3][k % 4]); p.box(0, 0, p.cols, p.rows, note); return p; };
+  const sleeve = () => { const p = new Piece(SLEEVE.cols, SLEEVE.rows); ribbing(p, 11); const room = SLEEVE.rows - 16, each = Math.max(1, Math.ceil(y.streak.n / Math.floor(room / 2))), n = Math.floor(y.streak.n / each), step = Math.max(2, Math.min(9, Math.floor(room / Math.max(1, n)))), fit = Math.min(n, Math.floor(room / step)), note = n ? `Longest streak: ${many(y.streak.n, 'day')}, a stripe for ${each === 1 ? 'each' : `every ${each}`}` : 'No streak yet'; for (let k = 0; k < fit; k++) for (let j = 0; j < Math.max(1, Math.floor(step / 2)); j++) p.row(14 + k * step + j, () => [2, 1, 7, 3][k % 4]); p.box(0, 0, p.cols, p.rows, note); marks.each = each; marks.stripes = fit; return p; };
   return { body: b, left: sleeve(), right: sleeve(), marks };
 }
 

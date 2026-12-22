@@ -18,6 +18,10 @@ export class Sweater {
   get rows() { return ROWS; }
   /** where stitch x of row y sits. Ribbing pulls the fabric in. */
   squeeze(y) { return y < 12 ? 0.93 + 0.05 * (y / 12) ** 2 : Math.min(1, 0.98 + (y - 12) * 0.002); }
+  /** half the width of the sleeve at row y */
+  half(y) { return y < 11 ? 12 + (y / 11) ** 2 * 1.4 : 13.4 + Math.min(1, (y - 11) / 86) * 6.4; }
+  /** the middle of stitch x, row r of the body, in canvas pixels */
+  spot(x, r) { return [this.cx + (x + 0.5 - COLS / 2) * this.u * this.squeeze(r), this.hem - (r + 0.5) * this.u * H]; }
   bodyLight(x, y) {
     const k = (x - COLS / 2) / (COLS / 2); let l = 0.72 - 0.2 * Math.abs(k) ** 5 - 0.05 * k;
     // folds: down from the shoulders, in from the armpits, and a few lazy ones at the bottom
@@ -33,7 +37,7 @@ export class Sweater {
   knit(n) {
     const g = this.body.getContext('2d'), a = this.arm.getContext('2d'), arm = this.p.right, end = Math.min(ROWS, Math.floor(n)), armEnd = Math.min(SLEEVE.rows, Math.floor((n / ROWS) * SLEEVE.rows));
     for (; this.row < end; this.row++) this.knitRow(g, this.p.body, this.row, inside, (x, y) => this.bodyLight(x, y), y => this.squeeze(y));
-    const half = y => (y < 11 ? 12 + (y / 11) ** 2 * 1.4 : 13.4 + Math.min(1, (y - 11) / 86) * 6.4);
+    const half = this.half;
     for (; this.armRow < armEnd; this.armRow++) this.knitRow(a, arm, this.armRow, (x, y) => { const m = x + 0.5 - SLEEVE.cols / 2, t = half(y); if (Math.abs(m) > t) return false; const out = (m + t) / (2 * t); return y < SLEEVE.rows - 8 * out - 24 * out ** 4; },
       (x, y) => { const k = (x + 0.5 - SLEEVE.cols / 2) / half(y); return 0.68 - 0.24 * Math.abs(k) ** 4 + 0.05 * k + bump(x + y * 0.1, y, 22, 60, 2.6, 26, -0.12) + bump(x + y * 0.1, y, 27, 60, 2.6, 24, 0.07) + bump(x, y - x * 0.35, 14, 40, 14, 3, -0.09) + bump(x, y - x * 0.35, 14, 45, 14, 3, 0.05) - (y > 88 ? (1 - (k + 1) / 2) * (y - 88) * 0.012 : 0); }, () => 1);
     return this.row >= ROWS;
@@ -63,6 +67,6 @@ export class Sweater {
   at(px, py) {
     const { u, cx, top } = this, r = Math.floor((this.hem - py) / (u * H)), q = this.squeeze(Math.max(0, r)), x = Math.floor((px - cx) / (u * q) + COLS / 2);
     if (r >= 0 && r < this.row && x >= 0 && x < COLS && inside(x, r)) return this.p.body.notes[r * COLS + x];
-    const s = px < cx ? -1 : 1, dx = (px - cx - s * (COLS / 2 - 1.5) * u) * s, dy = py - top - (SLOPE - 1.2) * u * H, lx = dx * Math.cos(LEAN) - dy * Math.sin(LEAN) - TUCK * u, ly = dx * Math.sin(LEAN) + dy * Math.cos(LEAN); if (Math.abs(lx) < 19 * u && ly > 0 && ly < SLEEVE.rows * u * H) return this.p.right.notes[0]; return null;
+    const s = px < cx ? -1 : 1, dx = (px - cx - s * (COLS / 2 - 1.5) * u) * s, dy = py - top - (SLOPE - 1.2) * u * H, lx = dx * Math.cos(LEAN) - dy * Math.sin(LEAN) - TUCK * u, ly = dx * Math.sin(LEAN) + dy * Math.cos(LEAN); if (ly > 0 && ly < SLEEVE.rows * u * H && Math.abs(lx) < (this.half(SLEEVE.rows - ly / (u * H)) + 0.6) * u) return this.p.right.notes[0]; return null;
   }
 }

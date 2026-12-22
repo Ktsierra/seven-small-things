@@ -11,7 +11,7 @@ export function read(text) {
   const n = new Map(), add = (d, k) => { if (!Number.isNaN(time(d)) && k > 0) n.set(d, Math.min(9999, (n.get(d) || 0) + k)); };
   if (/^\s*[[{]/.test(text)) { const j = JSON.parse(text), list = Array.isArray(j) ? j : j.contributions || []; for (const x of list.flat()) if (typeof x?.date === 'string') add(x.date.slice(0, 10), +(x.count ?? x.contributionCount ?? 1)); return n; }
   // one date a line, maybe with a count in front of it. Dates inside commit messages don't count twice
-  for (const line of text.split('\n')) { const m = line.match(/^\s*(?:(\d{1,4})\s+)?(?:Date:\s+)?["']?(\d{4}-\d{2}-\d{2})\b/); if (m) add(m[2], m[1] ? +m[1] : 1); }
+  for (const line of text.split('\n')) { const m = line.match(/^\s*(?:(\d{1,4})\s+)?(?:Date:\s+)?["']?(\d{4}-\d{2}-\d{2})(?!\d)/); if (m) add(m[2], m[1] ? +m[1] : 1); }
   return n;
 }
 
@@ -23,7 +23,8 @@ export function year(counts, end = today(), who = '') {
   const busy = days.map(d => d.n).filter(Boolean).sort((a, b) => a - b), cut = q => busy[Math.min(busy.length - 1, Math.floor(busy.length * q))] ?? 1, c = [cut(0.25), cut(0.5), cut(0.8)];
   for (const d of days) d.level = !d.n ? 0 : d.n > c[2] ? 4 : d.n > c[1] ? 3 : d.n > c[0] ? 2 : 1;
   if (busy.length && !days.some(d => d.level === 4)) for (const d of days) if (d.n === busy[busy.length - 1]) d.level = 4;
-  return { days, who, end, ...sums(days) };
+  // the calendar year most of it is in: early in January, that's still last year
+  return { days, who, end, name: iso(last - 182 * DAY).slice(0, 4), ...sums(days) };
 }
 
 function sums(days) {
@@ -39,10 +40,10 @@ const A = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export function pack(y, yarn = 0) {
   let s = '', gap = 0; const flush = () => { while (gap) { const k = Math.min(61, gap); s += k > 2 ? '_' + A[k] : '0'.repeat(k); gap -= k; } };
   for (const { n } of y.days) { if (!n) { gap++; continue; } flush(); s += n < 62 ? A[n] : '.' + A[Math.floor(Math.min(3843, n) / 62)] + A[Math.min(3843, n) % 62]; }
-  return `u1${A[yarn]}${Math.round(time(y.end) / DAY).toString(36)}-${s}-${y.who.replace(/[^A-Za-z0-9]/g, '').slice(0, 24)}`;
+  return `u1${A[yarn]}${Math.round(time(y.end) / DAY).toString(36)}-${s}-${y.who.replace(/[^A-Za-z0-9-]/g, '').slice(0, 39)}`;
 }
 export function unpack(text) {
-  const m = text.replace(/^#/, '').match(/^u1([0-9])([0-9a-z]{3,5})-([0-9a-zA-Z_.]*)-([A-Za-z0-9]{0,24})$/); if (!m) return null;
+  const m = text.replace(/^#/, '').match(/^u1([0-9])([0-9a-z]{3,5})-([0-9a-zA-Z_.]*)-([A-Za-z0-9-]{0,39})$/); if (!m) return null;
   const end = parseInt(m[2], 36) * DAY; if (!(end > 0 && end < 7e12)) return null; const ns = []; const v = c => A.indexOf(c);
   for (let i = 0; i < m[3].length; i++) { const c = m[3][i]; if (c === '_') { const k = v(m[3][++i] || '0'); for (let j = 0; j < k; j++) ns.push(0); } else if (c === '.') { ns.push(v(m[3][i + 1] || '0') * 62 + v(m[3][i + 2] || '0')); i += 2; } else ns.push(v(c)); }
   if (ns.length > 371 || ns.some(n => n < 0)) return null;

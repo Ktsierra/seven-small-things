@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Finds your repositories, counts your commits, prints the sweater, and opens it in wool.
 import { execFileSync, spawn } from 'node:child_process';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -33,22 +33,29 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--yarn') { yarn = YARNS.findIndex(y => y.name.toLowerCase() === (args[++i] || '').toLowerCase()); if (yarn < 0) die('no such yarn. Try ' + YARNS.map(y => y.name.toLowerCase()).join(', ')); }
   else if (a.startsWith('-')) die(`I don't know ${a}. Try --help.`); else folders.push(a);
 }
-const git = (cwd, ...a) => { try { return execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+/** Runs git and returns what it printed, or null if it refused. */
+const git = (cwd, ...a) => { try { return execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
 
+// repositories can be inside other repositories, and behind links, which can go round in circles
+const been = new Set(), SKIP = new Set(['node_modules', 'vendor', 'target', 'dist', 'build']);
 async function repos(dir, deep = 0) {
-  if (existsSync(path.join(dir, '.git'))) return [dir]; if (deep > 3) return [];
-  let l = []; try { l = await readdir(dir, { withFileTypes: true }); } catch { return []; }
-  return (await Promise.all(l.filter(e => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').map(e => repos(path.join(dir, e.name), deep + 1)))).flat();
+  let real; try { real = await realpath(dir); } catch { return []; } if (been.has(real)) return []; been.add(real);
+  const here = existsSync(path.join(real, '.git')) ? [real] : []; if (deep > 4) return here;
+  let l = []; try { l = await readdir(real, { withFileTypes: true }); } catch { return here; }
+  const down = l.filter(e => (e.isDirectory() || e.isSymbolicLink()) && !e.name.startsWith('.') && !SKIP.has(e.name)); return [...here, ...(await Promise.all(down.map(e => repos(path.join(real, e.name), deep + 1)))).flat()];
 }
 
 let where = '';
 async function commits() {
-  const found = [...new Set((await Promise.all((folders.length ? folders : ['.']).map(f => repos(path.resolve(f))))).flat())]; if (!found.length) die('no git repositories there.');
-  const who = everyone ? [] : authors.length ? authors : [git(process.cwd(), 'config', 'user.email').trim()].filter(Boolean); if (!who.length && !everyone) die('git doesn’t know your email. Use --author or --everyone.');
-  // the same commit can be in several clones. Count it once. And no --since: git stops looking at
-  // the first old commit it meets, which loses things when the history isn't in order
-  const seen = new Map(); for (const r of found) for (const line of git(r, 'log', '--all', '--date=short', '--format=%H %ad', '--fixed-strings', ...who.map(w => '--author=' + w)).split('\n')) { const [h, d] = line.split(' '); if (d) seen.set(h, d); }
-  where = `${found.length} ${found.length === 1 ? 'repository' : 'repositories'}`; return read([...seen.values()].join('\n'));
+  const start = (folders.length ? folders : ['.']).map(f => path.resolve(f)), found = (await Promise.all(start.map(async f => { const top = git(f, 'rev-parse', '--show-toplevel')?.trim(); return repos(top || f); }))).flat(); if (!found.length) die('no git repositories there.');
+  // people use one email at work and another at home, so gather all of them. In angle brackets,
+  // or ed@corp.com would also be fred@corp.com
+  const mine = [...new Set([process.cwd(), ...found].map(r => git(r, 'config', 'user.email')?.trim()).filter(Boolean))].map(e => `<${e}>`), who = everyone ? [] : authors.length ? authors : mine; if (!who.length && !everyone) die('git doesn’t know your email. Use --author or --everyone.');
+  // the same commit can be in several clones. Count it once. No --since: git stops looking at the
+  // first old commit it meets, which loses things when the history isn't in order. And a stash isn't a commit
+  const seen = new Map(), refused = []; for (const r of found) { const out = git(r, 'log', '--exclude=refs/stash', '--exclude=refs/notes/*', '--all', '--date=short', '--format=%H %ad', '--fixed-strings', '--regexp-ignore-case', ...who.map(w => '--author=' + w)); if (out === null) { refused.push(r); continue; } for (const line of out.split('\n')) { const [h, d] = line.split(' '); if (d) seen.set(h, d); } }
+  for (const r of refused) console.error(`ugly-commits: git wouldn’t read ${r}, so it isn’t counted.`);
+  const n = found.length - refused.length; where = `${n} ${n === 1 ? 'repository' : 'repositories'}`; return read([...seen.values()].join('\n'));
 }
 
 function wool(y) {
@@ -62,9 +69,9 @@ if (where) console.log(`${y.total.toLocaleString('en')} commit${y.total === 1 ? 
 
 if (!print) {
   const root = fileURLToPath(new URL('..', import.meta.url)), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png' };
-  const server = createServer(async (q, a) => { const f = path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html'); try { if (!f.startsWith(root)) throw 0; const b = await readFile(f); a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); a.end(b); } catch { a.writeHead(404); a.end(); } });
+  const server = createServer(async (q, a) => { try { const f = path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html'); if (!f.startsWith(root)) throw 0; const b = await readFile(f); a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); a.end(b); } catch { a.writeHead(404); a.end(); } });
   server.listen(0, '127.0.0.1', () => {
-    const url = `http://127.0.0.1:${server.address().port}/#${pack(y, yarn)}`; console.log(`See it in wool: ${url}\n(ctrl-c to stop)`);
+    const url = `http://127.0.0.1:${server.address().port}/${demo ? '' : '?mine'}#${pack(y, yarn)}`; console.log(`See it in wool: ${url}\n(ctrl-c to stop)`);
     const [cmd, ...a] = process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url] : process.platform === 'darwin' ? ['open', url] : ['xdg-open', url]; spawn(cmd, a, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
   });
 }

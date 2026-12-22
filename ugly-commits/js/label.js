@@ -1,5 +1,5 @@
 // The care label. The jokes change, the numbers don't.
-import { MONTHS, WEEKDAYS } from './data.js';
+import { MONTHS } from './data.js';
 import { day } from './chart.js';
 const ICON = {
   tub: '<path d="M2 8l3 15h20l3-15M2 8c3 3 5-2 8.500s5 3 8.500 0 5-2 8.500 0"/>'.replace(/8\.500/g, '8.5 '), hand: '<path d="M2 8l3 15h20l3-15M4 11h22"/><path d="M10 17c3-3 7-3 10 0"/>',
@@ -15,13 +15,12 @@ export function care(y) {
   const l = [['tub', `${s(y.total, 'commit')}. Size ${size(y.total)}. Wash separately.`]];
   l.push(['iron', `${s(y.best.n, 'commit')} on ${day(y.best.date)}. ${y.best.n >= 15 ? 'Still hot.' : 'Warm iron.'}`]);
   l.push(['nobleach', `Longest streak, ${s(y.streak.n, 'day')}. ${y.streak.n >= 10 ? 'Do not stretch any further.' : 'Will stretch.'}`]);
-  const w = Math.round(y.weekend * 100); l.push([w >= 12 ? 'nodry' : 'dry', w >= 12 ? `${w}% knitted at weekends. Let it rest.` : `${w ? `Only ${w}%` : 'Nothing'} knitted at weekends. Dries nicely.`]);
+  const w = Math.round(y.weekend * 100), some = w ? `Only ${w}%` : y.weekend ? 'Less than 1%' : 'Nothing'; l.push([w >= 12 ? 'nodry' : 'dry', w >= 12 ? `${w}% knitted at weekends. Let it rest.` : `${some} knitted at weekends. Dries nicely.`]);
   const low = y.months[y.lowMonth]; l.push(['flat', `${low ? `Just ${s(low, 'commit')}` : 'Nothing'} in ${MONTHS[y.lowMonth]}. Dry flat, by a pool.`]);
   return l;
 }
 export function label(y, el) {
-  const h = document.createElement('h2'), ul = document.createElement('ul'); h.textContent = y.who ? `${y.who}, ${y.end.slice(0, 4)}` : y.total ? `100% commits, ${y.end.slice(0, 4)}` : '0% commits';
+  const h = document.createElement('h2'), ul = document.createElement('ul'); h.textContent = y.who ? `${y.who}, ${y.name}` : y.total ? `100% commits, ${y.name}` : '0% commits';
   for (const [i, t] of care(y)) { const li = document.createElement('li'), p = document.createElement('span'); li.innerHTML = `<svg viewBox="0 0 30 26" aria-hidden="true">${ICON[i]}</svg>`; p.textContent = t; li.append(p); ul.append(li); }
   el.replaceChildren(h, ul);
 }
-export { WEEKDAYS };
