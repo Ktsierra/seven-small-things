@@ -32,7 +32,7 @@
   <canvas id="stage"></canvas>
   <div id="score"><output id="big">0.0</output><span>metres</span><p id="say" role="status"></p></div>
   <div id="panel">
-    <figure><canvas id="chart" aria-label="How far the best attempt got, generation by generation"></canvas><figcaption id="cap"></figcaption></figure>
+    <figure><canvas id="chart" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="How far it got, try by try. Choose a moment to see how it walked then."></canvas><figcaption id="cap"></figcaption></figure>
     <div id="controls">
       <div id="worlds" role="group" aria-label="Where to walk"></div>
       <div class="row"><button id="back" type="button">Draw another</button><button id="first" type="button">Show its first try</button><button id="link" type="button">Copy a link to it</button><button id="save" type="button">Save a picture</button></div>

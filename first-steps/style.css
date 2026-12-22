@@ -36,3 +36,13 @@ figure { margin: 0; background: var(--paper); border: 3px solid var(--ink); bord
   #box { gap: 8px; } #box .row { flex-wrap: nowrap; } #box .row button { font-size: 14px; padding: 2px 8px; } #crayons { margin-top: 12px; } #hint { font-size: 16px; } #zoo span { width: 100%; text-align: center; } #zoo button { font-size: 15px; padding: 0 6px; } #wake { width: 100%; }
   #panel { grid-template-columns: 1fr; bottom: 10px; gap: 8px; } #controls, #controls .row, #worlds { justify-content: center; justify-items: center; } #panel button { font-size: 14px; min-height: 44px; padding: 2px 10px; } #chart { height: 50px; } #worlds { gap: 5px; } #controls .row { gap: 5px; }
 }
+
+/* a short window: two columns of crayons, so the box fits beside the sheet */
+@media (max-height: 740px) and (min-height: 561px) and (min-width: 761px) { #crayons { grid-template-columns: 1fr 1fr; column-gap: 20px; } #crayons button { height: 33px; } #crayons button:hover { translate: -5px 0; } #crayons button[aria-pressed=true] { translate: -14px 0; } #box { gap: 10px; } }
+/* a phone held sideways: the sheet on the left, everything else on the right */
+@media (max-height: 560px) and (min-width: 600px) {
+  [data-view=draw] #draw { display: grid; grid-template: auto auto auto 1fr / minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px 20px; padding: 10px 14px; align-items: start; }
+  #easel { grid-area: 1 / 1 / -1 / 2; container-type: size; height: calc(100vh - 20px); min-height: 250px; } #pad { width: min(100cqw - 12px, 136.8cqh - 16px); } #draw header { grid-area: 1 / 2; } h1 { font-size: 24px; } #hint { font-size: 14px; margin: 0; }
+  #box { grid-area: 2 / 2; } #crayons button { height: 48px; } #wake { grid-area: 3 / 2; font-size: 22px; min-height: 50px; } #zoo { grid-area: 4 / 2; } #zoo span { display: none; } #zoo button { min-height: 40px; }
+  #score { top: 40px; } #big { font-size: 64px; } #panel { grid-template-columns: minmax(170px, 260px) 1fr; } #panel button { min-height: 40px; }
+}
