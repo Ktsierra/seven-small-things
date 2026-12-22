@@ -1,0 +1,4 @@
+*.jsonl
+longline
+/crowd
+.DS_Store

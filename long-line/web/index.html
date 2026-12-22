@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Long Line</title>
+<meta name="claude:search" content="The Long Line is one unbroken black line drawn by strangers, one at a time, across a strip of brightly coloured paper. Each person gets ten seconds and a little ink, and starts exactly where the last one stopped. Watch it live, scroll back along it, replay it from the start, or join the queue and draw the next bit.">
+<meta name="description" content="One line, drawn by everybody, one person at a time.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffc933">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc933'/%3E%3Cpath d='M0 20c8 0 8-10 14-10s2 14 8 14 4-8 10-8' fill='none' stroke='%2315131f' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="loading">
+<canvas id="paper" tabindex="0" aria-label="The line. Drag to move along it, or use the left and right arrow keys."></canvas>
+<header>
+  <h1>The Long Line</h1>
+  <p id="stats" role="status">Unrolling the paper…</p>
+</header>
+<nav aria-label="Move along the line">
+  <button id="first" type="button">Start of the line</button>
+  <button id="replay" type="button">Watch it being drawn</button>
+  <button id="mine" type="button" hidden>My bits</button>
+  <button id="live" type="button">Newest bit</button>
+</nav>
+<p id="tag" hidden></p>
+<section id="desk" aria-live="polite">
+  <p id="word"></p>
+  <div id="gauges" hidden><label>Ink<i><b id="ink"></b></i></label><label>Time<i><b id="time"></b></i></label></div>
+  <div class="row"><button id="act" type="button" disabled>Draw the next bit</button><button id="also" type="button" hidden></button><button id="also2" type="button" hidden></button></div>
+</section>
+<div id="track" role="slider" tabindex="0" aria-label="Position along the line" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="thumb"></i></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
