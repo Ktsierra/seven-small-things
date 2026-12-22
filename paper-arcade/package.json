@@ -1,0 +1,12 @@
+{
+  "name": "paper-arcade",
+  "version": "1.0.0",
+  "description": "A games console whose cartridges are printed on paper",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test"
+  }
+}

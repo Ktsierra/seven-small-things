@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paper Arcade</title>
+<meta name="claude:search" content="Paper Arcade is a retro games console whose cartridges are printed on paper. Each card carries a QR code that holds a complete game of about 700 bytes: a racer, a moon lander, a shooter, a snake, a tower stacker and a well. Slide a card into the cardboard console, scan a printed one with a camera or photo, or write a new game in the editor and print it. Blue cutting mat, cardboard, two-ink cards.">
+<meta name="description" content="A games console whose cartridges are printed on paper. The whole game is in the QR code.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2a5bd7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a5bd7'/%3E%3Cpath d='M5 8h22v16H5z' fill='%23fffefa'/%3E%3Cpath d='M5 8h9v16H5z' fill='%23ffd93b'/%3E%3Cpath d='M16 11h4v4h-4zM23 11h2v2h-2zM21 15h4v2h-4zM16 17h2v4h-2zM20 19h5v2h-5z' fill='%2314122b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="console" aria-label="The console">
+    <div id="slot"><div id="inserted"></div></div>
+    <div id="box">
+      <div id="screen"><canvas id="lcd" width="128" height="128" tabindex="0" aria-label="Game screen"></canvas></div>
+      <div id="pads">
+        <div id="dpad">
+          <button type="button" id="k-up" data-key="4" aria-label="Up"></button><button type="button" id="k-left" data-key="1" aria-label="Left"></button>
+          <button type="button" id="k-right" data-key="2" aria-label="Right"></button><button type="button" id="k-down" data-key="8" aria-label="Down"></button>
+        </div>
+        <div id="middle"><button type="button" id="eject">Eject</button><button type="button" id="mute" aria-pressed="false">Sound on</button></div>
+        <button type="button" id="k-fire" data-key="16">Fire</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="table">
+    <header>
+      <h1>Paper Arcade</h1>
+      <p>A console whose cartridges are printed on paper. The square on each card isn’t a link. It’s the whole game.</p>
+      <nav>
+        <button type="button" id="scan">Scan a card</button>
+        <button type="button" id="photo">Open a photo</button>
+        <button type="button" id="write">Write your own</button>
+        <button type="button" id="print">Print these cards</button>
+      </nav>
+      <input type="file" id="file" accept="image/*" hidden>
+      <p id="say" role="status"></p>
+    </header>
+    <div id="cards"></div>
+    <div id="bench" hidden>
+      <div id="paper">
+        <label for="code">The game</label>
+        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+        <p id="status" role="status"></p>
+        <div class="row"><button type="button" id="run">Play it</button><button type="button" id="keep">Save the card</button><button type="button" id="done">Back to the cards</button></div>
+      </div>
+      <div id="proof">
+        <div id="live"></div>
+        <label for="how">How to play, for the card</label>
+        <input id="how" type="text" maxlength="90" value="Arrows to move. Catch the stars.">
+        <div id="inks" role="group" aria-label="Inks"></div>
+        <details><summary>The language in one minute</summary>
+<pre>title "Name"
+sprite star "...XX... ..." eight rows of 8
+var x = 60, y = 20      list bug[10]
+def add(a, b) { return a + b }
+start { runs once }     frame { runs 60 times a second }
+
+if x &gt; 5 and hit { } else { }    while x { }
+for k = 0 to 9 { }               for k = 9 to 0 step -1 { }
+
+keys    left right up down fire   hit (fire just pressed)
+draw    cls c    rect x, y, w, h, c    circ x, y, r, c
+        line x, y, x, y, c    dot x, y, c    spr star, x, y, c
+        text "HI", x, y, c    num n, x, y, c
+maths   rnd(n) flr(n) abs(n) min(a,b) max(a,b) sin(deg) cos(deg) sgn(n)
+other   beep note, frames   noise frames   shake n   time   score   over
+
+colours ink slate grey silver white red orange yellow
+        lime green teal cyan blue indigo purple peach
+The screen is 128 by 128.</pre></details>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
