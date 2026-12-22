@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>topfeeder</title>
+<meta name="claude:search" content="topfeeder is a process monitor for the terminal where every running process is a pixel-art fish. This page runs the real Rust program, compiled to WebAssembly, on a made-up computer: click a fish to see its CPU and memory, hook it to quit the process, send the shark to end it, search, list or feed them. Teal water, sand, seaweed and a dark terminal frame.">
+<meta name="description" content="A process monitor where every process is a fish. Try it here.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17202e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c7fb0'/%3E%3Cpath d='M4 10l6 6-6 6V10z' fill='%23d9691f'/%3E%3Cellipse cx='18' cy='16' rx='10' ry='7' fill='%23f08a3c'/%3E%3Ccircle cx='23' cy='14' r='2' fill='%2310202c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root { --ink: #eef7fb; --soft: #a9c0cf; --night: #17202e; --gold: #ffd75e; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; } [hidden] { display: none !important; }
+body { margin: 0; display: flex; flex-direction: column; background: var(--night); color: var(--ink); font: 400 15px/1.5 "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; overflow: hidden; }
+header { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: baseline; padding: 14px clamp(14px, 2.4vw, 28px) 12px; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0; } p { margin: 0; color: var(--soft); max-width: 78ch; } p b { color: var(--ink); }
+#tank { flex: 1; min-height: 0; position: relative; } canvas { position: absolute; left: 0; top: 0; display: block; cursor: pointer; touch-action: none; outline: 0; }
+footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px clamp(10px, 2.4vw, 28px); align-items: center; }
+button, a.b { font: 700 15px/1 "JetBrains Mono", ui-monospace, monospace; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; border: 0; border-radius: 6px; background: #2b3a52; color: var(--ink); cursor: pointer; touch-action: manipulation; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+button:hover, a.b:hover { background: var(--gold); color: var(--night); } #get { margin-left: auto; background: var(--gold); color: var(--night); }
+canvas:focus-visible { outline: 0; } button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+dialog { background: #fff6dc; color: #0f1c2e; border: 0; border-radius: 10px; max-width: min(640px, 92vw); padding: 24px 28px; } dialog::backdrop { background: #0a1220b8; } dialog h2 { margin: 0 0 10px; font-size: 21px; } dialog p { color: #3b4a5c; margin: 10px 0; } pre { background: #0f1c2e; color: #eef7fb; padding: 12px 14px; border-radius: 6px; overflow-x: auto; margin: 10px 0; } dialog button { background: #0f1c2e; color: #fff6dc; }
+@media (max-width: 700px) { header p { font-size: 13px; } button { padding: 0 11px; font-size: 14px; } #get { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header><h1>topfeeder</h1><p>A process monitor where every process is a fish. <b>This is the real program</b>, watching a computer that doesn’t exist, so go ahead and send the shark.</p></header>
+<div id="tank"><canvas id="screen" tabindex="0" aria-label="The aquarium. Click a fish to choose it."></canvas></div>
+<footer>
+  <button type="button" data-key="1">Choose a fish</button><button type="button" data-key="k">Hook it</button><button type="button" data-key="K">Send the shark</button><button type="button" id="yes" data-key="y" hidden>Yes, do it</button><button type="button" data-key="l">List</button><button type="button" data-key="f">Feed them</button>
+  <button type="button" id="get">Run it on your own computer</button>
+</footer>
+<dialog id="how"><h2>Your own processes, as fish</h2><p>It’s a single small program for Windows, macOS and Linux. With Rust installed, from the project folder:</p><pre>cargo install --path .
+topfeeder</pre><p>Use a terminal with 24-bit colour, such as Windows Terminal, iTerm2 or Ghostty. To look around safely first:</p><pre>topfeeder --demo</pre><button type="button" id="close">Back to the fish</button></dialog>
+<script src="tank.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id), cv = $('screen'), g = cv.getContext('2d', { alpha: false }), box = $('tank');
+  const QUADS = { '▀': 12, '▌': 10, '▚': 9, '▘': 8, '▝': 4, '▖': 2, '▗': 1 };
+  let x = null, ready = false, cols = 0, rows = 0, cw = 9, ch = 18, d = 1, last = 0, seen = new Uint32Array(0);
+  const css = v => '#' + (v & 0xffffff).toString(16).padStart(6, '0');
+  function size() {
+    const r = box.getBoundingClientRect(); d = Math.min(3, devicePixelRatio || 1); cw = Math.max(r.width < 700 ? 5 : 8, Math.min(12, Math.round(r.width / 132))); ch = cw * 2;
+    cols = Math.max(20, Math.floor(r.width / cw)); rows = Math.max(8, Math.floor(r.height / ch)); const sx = r.width / cols, sy = r.height / rows; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px'; cw = sx; ch = sy; seen = new Uint32Array(cols * rows * 3).fill(0xffffffff);
+    if (ready) x.resize(cols, rows);
+  }
+  function draw(p) {
+    const c = new Uint32Array(x.memory.buffer, p, cols * rows * 3), W = cw * d, H = ch * d; g.textBaseline = 'middle'; g.textAlign = 'center'; const small = cw < 7;
+    for (let r = 0, i = 0; r < rows; r++) for (let q = 0; q < cols; q++, i += 3) {
+      if (c[i] === seen[i] && c[i + 1] === seen[i + 1] && c[i + 2] === seen[i + 2]) continue; seen[i] = c[i]; seen[i + 1] = c[i + 1]; seen[i + 2] = c[i + 2];
+      const x0 = Math.round(q * W), x1 = Math.round((q + 1) * W), y0 = Math.round(r * H), y1 = Math.round((r + 1) * H), t = String.fromCodePoint(c[i] & 0x1fffff), m = QUADS[t], xm = (x0 + x1) >> 1, ym = (y0 + y1) >> 1; g.fillStyle = css(c[i + 2]); g.fillRect(x0, y0, x1 - x0, y1 - y0);
+      if (m) { g.fillStyle = css(c[i + 1]); if (m === 12) g.fillRect(x0, y0, x1 - x0, ym - y0); else { if (m & 8) g.fillRect(x0, y0, xm - x0, ym - y0); if (m & 4) g.fillRect(xm, y0, x1 - xm, ym - y0); if (m & 2) g.fillRect(x0, ym, xm - x0, y1 - ym); if (m & 1) g.fillRect(xm, ym, x1 - xm, y1 - ym); } }
+      else if (t !== ' ') { g.fillStyle = css(c[i + 1]); g.font = `${c[i] >>> 31 ? 700 : 400} ${Math.round(H * (small ? 0.92 : 0.8))}px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace`; g.fillText(t, (x0 + x1) / 2, (y0 + y1) / 2 + H * 0.03, x1 - x0 + d); }
+    }
+  }
+  function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.1, (t - last) / 1000); if (dt < 1 / 32) return; last = t; draw(x.frame(dt)); }
+  const press = k => { x.key(typeof k === 'number' ? k : k.codePointAt(0)); };
+  const NAMED = { Tab: 1, ArrowDown: 1, ArrowRight: 1, ArrowUp: 2, ArrowLeft: 2, Enter: 13, Escape: 27, Backspace: 8 };
+  let asked = 0; const ask = on => { asked = on ? performance.now() : 0; $('yes').hidden = !on; };
+  function start(m) {
+    x = m.instance.exports; size(); x.open(cols, rows); ready = true; requestAnimationFrame(loop); cv.focus({ preventScroll: true });
+    addEventListener('resize', size);
+    addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || $('how').open || e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return; if (e.key === 'Tab' && document.activeElement !== cv) return; const k = e.shiftKey && e.key === 'Tab' ? 2 : NAMED[e.key] ?? (e.key.length === 1 ? e.key : null); if (k === null) return; e.preventDefault(); press(k); if (k === 'k' || k === 'K') ask(true); else ask(false); });
+    const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / cw), Math.floor((e.clientY - r.top) / ch)]; };
+    cv.addEventListener('pointerdown', e => { cv.focus({ preventScroll: true }); x.click(...at(e)); }); cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') x.hover(...at(e)); }); cv.addEventListener('wheel', e => { e.preventDefault(); x.scroll(Math.sign(e.deltaY)); }, { passive: false });
+    document.querySelectorAll('[data-key]').forEach(b => { b.onclick = () => { const k = b.dataset.key; press(k === '1' ? 1 : k); ask(k === 'k' || k === 'K'); }; });
+    setInterval(() => { if (asked && performance.now() - asked > 12000) ask(false); }, 1000);
+    document.fonts?.ready.then(() => seen.fill(0xffffffff)); window.tank = x;
+  }
+  $('get').onclick = () => $('how').showModal(); $('close').onclick = () => $('how').close();
+  const raw = Uint8Array.from(atob(TANK), c => c.charCodeAt(0));
+  WebAssembly.instantiate(raw, {}).then(start).catch(e => { box.innerHTML = '<p style="padding:24px">This browser won’t run WebAssembly here, so the fish can’t swim. The program itself works fine in a terminal.</p>'; console.error(e); });
+}
+</script>
+</body>
+</html>

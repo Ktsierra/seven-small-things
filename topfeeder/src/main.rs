@@ -1,16 +1,18 @@
 mod canvas;
 mod fish;
 mod procs;
+mod real;
 mod tank;
 mod ui;
 
 use canvas::Canvas;
 use crossterm::{cursor, event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind}, execute, terminal};
-use procs::{Demo, Real, Source};
+use procs::{Demo, Source};
+use real::Real;
 use std::io::{self, IsTerminal, Write};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use ui::App;
+use ui::{App, Key};
 
 const HELP: &str = "topfeeder: a process monitor where every process is a fish
 
@@ -142,7 +144,7 @@ fn run(mut source: Box<dyn Source + Send>, o: &Opts) -> io::Result<()> {
     loop {
         while event::poll(frame.saturating_sub(last.elapsed()))? {
             match event::read()? {
-                Term::Key(k) if k.kind != KeyEventKind::Release => app.key(k),
+                Term::Key(k) if k.kind != KeyEventKind::Release => if let Some(k) = translate(k) { app.key(k); },
                 Term::Mouse(m) => match m.kind { MouseEventKind::Down(MouseButton::Left) => app.click(m.column, m.row), MouseEventKind::Moved => app.hover(m.column, m.row), MouseEventKind::ScrollDown => app.scroll(1), MouseEventKind::ScrollUp => app.scroll(-1), _ => {} },
                 Term::Resize(nw, nh) => { w = nw as usize; h = nh as usize; canvas = Canvas::new(w, h, o.truecolor); app.resize(w, h); execute!(io::stdout(), terminal::Clear(terminal::ClearType::All))?; }
                 _ => {}
@@ -186,7 +188,19 @@ fn record(source: &mut dyn Source, o: &Opts, w: usize, h: usize, secs: f32, keys
     }
 }
 
-fn parse_key(k: &str) -> KeyEvent {
-    let code = match k { "tab" => KeyCode::Tab, "enter" => KeyCode::Enter, "esc" => KeyCode::Esc, "space" => KeyCode::Char(' '), "up" => KeyCode::Up, "down" => KeyCode::Down, "left" => KeyCode::Left, "right" => KeyCode::Right, _ => KeyCode::Char(k.chars().next().unwrap_or(' ')) };
-    KeyEvent::new(code, KeyModifiers::NONE)
+fn translate(k: KeyEvent) -> Option<Key> {
+    Some(match k.code {
+        KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => Key::Stop,
+        KeyCode::Char(c) => Key::Char(c),
+        KeyCode::Tab | KeyCode::Down | KeyCode::Right => Key::Next,
+        KeyCode::BackTab | KeyCode::Up | KeyCode::Left => Key::Prev,
+        KeyCode::Enter => Key::Enter,
+        KeyCode::Esc => Key::Esc,
+        KeyCode::Backspace => Key::Backspace,
+        _ => return None,
+    })
+}
+
+fn parse_key(k: &str) -> Key {
+    match k { "tab" => Key::Next, "enter" => Key::Enter, "esc" => Key::Esc, "space" => Key::Char(' '), _ => Key::Char(k.chars().next().unwrap_or(' ')) }
 }

@@ -3,13 +3,16 @@ use crate::canvas::{Canvas, Rgb};
 use crate::fish::Kind;
 use crate::procs::{Proc, Vitals};
 use crate::tank::{Event, State, Tank};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 const TEXT: Rgb = Rgb::hex(0xeef7fb);
 const SOFT: Rgb = Rgb::hex(0x9fb6c6);
 const GOLD: Rgb = Rgb::hex(0xffd75e);
 const PANEL: Rgb = Rgb::hex(0x0f1c2e);
 const RED: Rgb = Rgb::hex(0xff7a5c);
+
+/// What somebody pressed.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Key { Char(char), Next, Prev, Enter, Esc, Backspace, Stop }
 
 pub struct App {
     pub quit: bool,
@@ -91,10 +94,10 @@ impl App {
     }
     pub fn hover(&mut self, c: u16, r: u16) { self.pointed = self.tank.nearest(c as f32 + 0.5, r as f32 * 2.0 + 1.0); }
 
-    pub fn key(&mut self, k: KeyEvent) {
-        if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') { self.quit = true; return; }
+    pub fn key(&mut self, k: Key) {
+        if k == Key::Stop { self.quit = true; return; }
         if let Some((pid, force)) = self.asking {
-            if let KeyCode::Char('y' | 'Y') = k.code {
+            if let Key::Char('y' | 'Y') = k {
                 let name = self.tank.find(pid).map(|f| f.p.name.clone());
                 let ok = if force { self.tank.release_shark(pid) } else { self.tank.cast(pid) };
                 if ok { self.last_kill = name; }
@@ -103,27 +106,27 @@ impl App {
             return;
         }
         if self.finding {
-            match k.code {
-                KeyCode::Esc => { self.finding = false; self.query.clear(); }
-                KeyCode::Enter => { self.finding = false; let first = self.ranked().first().map(|p| p.pid); if !self.query.is_empty() { self.chosen = first; } }
-                KeyCode::Backspace => { self.query.pop(); }
-                KeyCode::Char(c) => self.query.push(c),
+            match k {
+                Key::Esc => { self.finding = false; self.query.clear(); }
+                Key::Enter => { self.finding = false; let first = self.ranked().first().map(|p| p.pid); if !self.query.is_empty() { self.chosen = first; } }
+                Key::Backspace => { self.query.pop(); }
+                Key::Char(c) => self.query.push(c),
                 _ => {}
             }
             return;
         }
-        match k.code {
-            KeyCode::Char('q') => self.quit = true,
-            KeyCode::Esc => { if self.chosen.is_some() { self.chosen = None; } else { self.query.clear(); } }
-            KeyCode::Tab | KeyCode::Down | KeyCode::Right | KeyCode::Char('j') => self.scroll(1),
-            KeyCode::BackTab | KeyCode::Up | KeyCode::Left => self.scroll(-1),
-            KeyCode::Char('/') => { self.finding = true; self.query.clear(); }
-            KeyCode::Char('l') => self.list = !self.list,
-            KeyCode::Char('s') => { self.by_cpu = !self.by_cpu; self.say(if self.by_cpu { "Sorted by CPU." } else { "Sorted by memory." }); }
-            KeyCode::Char('n') => self.names = !self.names,
-            KeyCode::Char('f') => { self.tank.feed(); }
-            KeyCode::Char(' ') => { self.paused = !self.paused; self.say(if self.paused { "Paused. Space to carry on." } else { "" }); }
-            KeyCode::Char(c @ ('k' | 'K')) => match self.chosen {
+        match k {
+            Key::Char('q') => self.quit = true,
+            Key::Esc => { if self.chosen.is_some() { self.chosen = None; } else { self.query.clear(); } }
+            Key::Next | Key::Char('j') => self.scroll(1),
+            Key::Prev => self.scroll(-1),
+            Key::Char('/') => { self.finding = true; self.query.clear(); }
+            Key::Char('l') => self.list = !self.list,
+            Key::Char('s') => { self.by_cpu = !self.by_cpu; self.say(if self.by_cpu { "Sorted by CPU." } else { "Sorted by memory." }); }
+            Key::Char('n') => self.names = !self.names,
+            Key::Char('f') => { self.tank.feed(); }
+            Key::Char(' ') => { self.paused = !self.paused; self.say(if self.paused { "Paused. Space to carry on." } else { "" }); }
+            Key::Char(c @ ('k' | 'K')) => match self.chosen {
                 None => self.say("Choose a fish first: click one, or press tab."),
                 Some(_) if self.tank.busy() => self.say("One at a time."),
                 Some(p) => self.asking = Some((p, c == 'K')),
@@ -244,9 +247,9 @@ impl App {
 mod tests {
     use super::*;
     use crate::procs::{Demo, Source};
-    fn key(a: &mut App, c: char) { a.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)); }
+    fn key(a: &mut App, c: char) { a.key(Key::Char(c)); }
     fn app() -> (App, Demo) { let mut a = App::new(120, 36); let mut d = Demo::new(); let (p, v) = d.poll(); a.table(p, v); (a, d) }
-    fn choose(a: &mut App, name: &str) { key(a, '/'); for c in name.chars() { key(a, c); } a.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)); }
+    fn choose(a: &mut App, name: &str) { key(a, '/'); for c in name.chars() { key(a, c); } a.key(Key::Enter); }
     fn wait(a: &mut App, secs: f32) -> Vec<(u32, bool)> { (0..(secs * 30.0) as i32).flat_map(|_| a.step(1.0 / 30.0)).collect() }
 
     #[test]

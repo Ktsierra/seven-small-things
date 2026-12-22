@@ -35,7 +35,7 @@ impl Rgb {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-struct Cell { ch: char, fg: [u8; 3], bg: [u8; 3], bold: bool }
+pub struct Cell { pub ch: char, pub fg: [u8; 3], pub bg: [u8; 3], pub bold: bool }
 
 const BLANK: Cell = Cell { ch: '\0', fg: [0; 3], bg: [0; 3], bold: false };
 
@@ -76,16 +76,21 @@ impl Canvas {
         }
     }
 
+    /// What one character cell should show.
+    pub fn cell(&self, c: usize, r: usize) -> Cell {
+        match self.text[r * self.cols + c] {
+            Some((ch, f, b, bold)) => Cell { ch, fg: f.bytes(), bg: b.unwrap_or_else(|| self.get(c, r * 2).mix(self.get(c, r * 2 + 1), 0.5)).bytes(), bold },
+            None => { let i = r * 4 * self.w + c * 2; let j = i + self.w * 2; quad([self.px[i], self.px[i + 1], self.px[j], self.px[j + 1]]) }
+        }
+    }
+
     /// Escape codes that turn the previous frame into this one.
     pub fn diff(&mut self, out: &mut String) {
         let (mut fg, mut bg, mut bold) = (None, None, false);
         let mut cursor = (usize::MAX, 0);
         for r in 0..self.rows {
             for c in 0..self.cols {
-                let cell = match self.text[r * self.cols + c] {
-                    Some((ch, f, b, bold)) => Cell { ch, fg: f.bytes(), bg: b.unwrap_or_else(|| self.get(c, r * 2).mix(self.get(c, r * 2 + 1), 0.5)).bytes(), bold },
-                    None => { let i = r * 4 * self.w + c * 2; let j = i + self.w * 2; quad([self.px[i], self.px[i + 1], self.px[j], self.px[j + 1]]) }
-                };
+                let cell = self.cell(c, r);
                 let i = r * self.cols + c;
                 if close(&self.last[i], &cell) { continue; }
                 self.last[i] = cell;

@@ -19,3 +19,10 @@ jobs:
           path: |
             target/release/topfeeder
             target/release/topfeeder.exe
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - run: tools/build-web.sh

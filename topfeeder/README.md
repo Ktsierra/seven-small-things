@@ -34,7 +34,9 @@ With [Rust](https://rustup.rs):
 cargo install --path .
 ```
 
-Try it without touching anything real:
+Try it without touching anything real. There's a version that runs in the browser too: open
+`web/site/index.html`.
+
 
 ```bash
 topfeeder --demo
@@ -76,6 +78,10 @@ No TUI framework, just [sysinfo](https://crates.io/crates/sysinfo) for the proce
 - **Safety.** `tank.rs` never touches a process. It only reports "the hook reached 4312", and
   the main loop acts on it. That's also what makes it testable: one test sends the shark after
   five different animals and checks none of them can outrun it.
+
+- **In the browser.** The tank knows nothing about terminals or operating systems, so the same code
+  compiles to WebAssembly (`web/`, 209 KB, no bindings generator). The page reads the finished
+  character cells out of memory and draws them. Rebuild it with `tools/build-web.sh`.
 
 Drawing takes about 5% of one core at 24 frames per second.
 
