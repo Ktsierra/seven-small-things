@@ -18,7 +18,7 @@ function prepare(c) { // positions and shapes for drawing
 }
 async function need(k) {
   if (k < 0 || k * CHUNK >= count || chunks.has(k) || loading.has(k)) return; loading.add(k);
-  try { const c = await source.chunk(k, (k + 1) * CHUNK > count); if (c) chunks.set(k, prepare(c)); } catch {} finally { setTimeout(() => loading.delete(k), chunks.has(k) ? 0 : 1500); }
+  try { const c = await source.chunk(k); if (c) chunks.set(k, prepare(c)); } catch {} finally { setTimeout(() => loading.delete(k), chunks.has(k) ? 0 : 1500); }
 }
 const chunkAt = x => { let lo = 0, hi = pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pages[m] <= x) lo = m; else hi = m - 1; } return Math.max(0, lo); };
 const bitOf = n => chunks.get(Math.floor((n - 1) / CHUNK))?.bits[(n - 1) % CHUNK];
@@ -28,7 +28,7 @@ function hear(m) {
     case 'hi': {
       if (m.count !== count) { source.pages().then(p => { pages = p; }).catch(() => {}); const k = Math.floor(count / CHUNK); for (const key of chunks.keys()) if (key >= k) chunks.delete(key); }
       count = m.count; end = m.end; length = m.length; here = m.here; waiting = m.waiting; busy = !!m.busy; live = m.live ? { x: end.x, y: end.y, p: [...m.live], at: walk(end, m.live) } : null;
-      need(Math.floor((count - 1) / CHUNK)); if (state === 'loading' || state === 'lost') set('idle'); break;
+      need(Math.floor((count - 1) / CHUNK)); if (state === 'loading' || state === 'lost') set('idle'); if (wants) { wants = false; ask(); } break;
     }
     case 'here': here = m.here; waiting = m.waiting; break;
     case 'turn': busy = true; live = { x: end.x, y: end.y, p: [], at: { ...end } }; break;
@@ -41,7 +41,7 @@ function hear(m) {
     }
     case 'yours': mine.add(m.n); try { localStorage.setItem(KEY, JSON.stringify([...mine].slice(-500))); } catch {} pen = null; lastMine = m.n; set('proud'); break;
     case 'place': place = m.place; if (state !== 'yours' && state !== 'drawing') set('waiting'); break;
-    case 'go': pen = new Pen(end); sent = 0; clock = { wait: m.wait, draw: m.draw, from: performance.now() }; replay = null; follow = true; set('yours'); chime(); break;
+    case 'go': pen = new Pen(end); sent = 0; clock = { wait: m.wait, draw: m.draw, from: performance.now() }; replay = null; follow = true; vel = 0; drag = null; $('track').onpointermove = null; hover = null; $('tag').hidden = true; set('yours'); chime(); break;
     case 'fixed': chunks.delete(Math.floor((m.n - 1) / CHUNK)); break;
     case 'lost': busy = false; live = null; pen = null; set('lost'); break;
   }
@@ -107,6 +107,8 @@ function frame(t) {
 }
 
 // ---------------------------------------------------------------- hands
+let wants = false; // asked for a turn before the connection was ready
+function ask() { if (source.say({ t: 'join' }) === false) wants = true; }
 let pen = null, sent = 0, lastSend = 0, clock = {}, drag = null, place = 0, lastMine = 0;
 function flush() { if (!pen || sent >= pen.steps.length) return; source.say({ t: 'pts', p: pen.steps.slice(sent, sent + 200) }); sent = Math.min(pen.steps.length, sent + 200); lastSend = performance.now(); }
 function finish() { if (!pen) return; while (pen && sent < pen.steps.length) flush(); if (pen) source.say({ t: 'done' }); if (pen) pen.ink = 0; }
@@ -150,9 +152,9 @@ function buttons() { $('live').setAttribute('aria-pressed', follow && !replay); 
 function set(s) {
   state = s; body.dataset.state = s; const act = $('act'), a = $('also'), b = $('also2'), show = (el, t, f) => { el.hidden = !t; if (t) { el.textContent = t; el.onclick = f; } };
   $('gauges').hidden = !drawingNow(); act.hidden = drawingNow(); act.disabled = s === 'loading' || s === 'lost'; show(a); show(b); document.title = s === 'yours' ? 'Your turn!' : 'The Long Line';
-  const join = () => { source.say({ t: 'join' }); if (state !== 'yours') set('waiting'); };
-  const W_ = { loading: '', idle: `You get ten seconds and a little ink. Today’s idea: ${idea}.`, waiting: place > 1 ? `You’re ${nth(place)} in the queue. Stay on this page.` : 'You’re next. Get your hand ready.', yours: 'Your turn! Press on the white dot and draw, without lifting.', drawing: '', proud: `That’s bit ${lastMine.toLocaleString('en')}, and it’s part of the line now.`, missed: 'Your turn passed by. You can queue again.', lost: 'Lost the connection. Trying again…' };
-  $('word').textContent = W_[s]; act.textContent = s === 'waiting' ? 'Leave the queue' : s === 'proud' ? 'Draw another bit' : 'Draw the next bit'; act.onclick = s === 'waiting' ? () => { source.say({ t: 'leave' }); set('idle'); } : join;
+  const join = () => { place = 0; ask(); if (state !== 'yours') set('waiting'); };
+  const W_ = { loading: '', idle: `You get ten seconds and a little ink. Today’s idea: ${idea}.`, waiting: place > 1 ? `You’re ${nth(place)} in the queue. Stay on this page.` : place ? 'You’re next. Get your hand ready.' : 'Joining the queue…', yours: 'Your turn! Press on the white dot and draw, without lifting.', drawing: '', proud: `That’s bit ${lastMine.toLocaleString('en')}, and it’s part of the line now.`, missed: 'Your turn passed by. You can queue again.', lost: 'Lost the connection. Trying again…' };
+  $('word').textContent = W_[s]; act.textContent = s === 'waiting' ? 'Leave the queue' : s === 'proud' ? 'Draw another bit' : 'Draw the next bit'; act.onclick = s === 'waiting' ? () => { wants = false; source.say({ t: 'leave' }); set('idle'); } : join;
   if (s === 'proud') { if (canSave()) show(a, 'Save a picture', save); if (!framed && !source.solo) show(b, 'Copy a link to it', async () => { try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#' + lastMine); $('word').textContent = 'Copied. The link opens at your bit.'; } catch { $('word').textContent = 'Copying is blocked here.'; } }); }
   buttons();
 }

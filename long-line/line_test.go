@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"math"
 	"math/rand"
 	"os"
@@ -108,8 +110,8 @@ func TestChunksJoinUp(t *testing.T) {
 	}
 	at, seen := Point{0, Height / 2}, 0
 	for k := range l.Pages() {
-		c, ok := l.Chunk(k)
-		if !ok || c.Start != at || c.From != seen+1 || c.Full != (k < 2) {
+		c, ok := chunk(l, k)
+		if !ok || c.Start != at || c.From != seen+1 {
 			t.Fatalf("chunk %d starts at %v, wanted %v", k, c.Start, at)
 		}
 		for _, b := range c.Bits {
@@ -122,7 +124,79 @@ func TestChunksJoinUp(t *testing.T) {
 	if _, end, _ := l.Now(); at != end || seen != 130 {
 		t.Fatal("chunks don't add up to the line")
 	}
-	if _, ok := l.Chunk(3); ok {
-		t.Fatal("made up a chunk")
+	for _, k := range []int{3, -1, math.MaxInt, math.MinInt} {
+		if _, ok := l.Chunk(k); ok {
+			t.Fatal("made up chunk", k)
+		}
+	}
+}
+
+func chunk(l *Line, k int) (c Chunk, ok bool) {
+	b, ok := l.Chunk(k)
+	return c, ok && json.Unmarshal(b, &c) == nil
+}
+
+// a disk with room for only so many more bytes
+type fullDisk struct {
+	*os.File
+	room   int
+	stuck  bool // can't even truncate
+	noSync bool
+}
+
+func (d *fullDisk) Write(b []byte) (int, error) {
+	if len(b) <= d.room {
+		d.room -= len(b)
+		return d.File.Write(b)
+	}
+	n, _ := d.File.Write(b[:d.room])
+	d.room = 0
+	return n, errors.New("no space left on device")
+}
+func (d *fullDisk) Sync() error {
+	if d.noSync {
+		return errors.New("input/output error")
+	}
+	return d.File.Sync()
+}
+func (d *fullDisk) Truncate(n int64) error {
+	if d.stuck {
+		return errors.New("read-only file system")
+	}
+	return d.File.Truncate(n)
+}
+
+func TestAFullDiskNeverDamagesTheLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "line.jsonl")
+	l, _ := Open(path)
+	l.Add([]int{60, 1}, time.Now())
+	d := &fullDisk{File: l.file.(*os.File), room: 20}
+	l.file = d
+	if _, err := l.Add([]int{60, 2}, time.Now()); err == nil {
+		t.Fatal("said it saved a bit that didn't fit")
+	}
+	d.room, d.noSync = 1<<20, true
+	if _, err := l.Add([]int{60, 3}, time.Now()); err == nil {
+		t.Fatal("said it saved a bit that was never synced")
+	}
+	d.noSync = false // somebody made room
+	if b, err := l.Add([]int{60, 4}, time.Now()); err != nil || b.N != 2 {
+		t.Fatal(b, err)
+	}
+	l.Close()
+	l, err := Open(path)
+	if err != nil {
+		t.Fatal("will not start again:", err)
+	}
+	if n, end, _ := l.Now(); n != 2 || end != (Point{120, Height/2 + 5}) {
+		t.Fatalf("%d bits ending at %v", n, end)
+	}
+	// and if the file can't be put right, stop writing instead of making it worse
+	d = &fullDisk{File: l.file.(*os.File), room: 5, stuck: true}
+	l.file = d
+	l.Add([]int{60, 5}, time.Now())
+	d.room = 1 << 20
+	if _, err := l.Add([]int{60, 6}, time.Now()); err == nil {
+		t.Fatal("carried on writing after damage it couldn't undo")
 	}
 }

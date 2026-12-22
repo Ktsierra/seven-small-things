@@ -26,6 +26,9 @@ Then open <http://localhost:8080>. To fill the room with robots, in another term
 go run ./cmd/crowd -draw 3 -watch 200 -for 60s
 ```
 
+(On a Mac, start the server with `go run . -proxied` first. macOS won't lend the robots separate
+addresses.)
+
 With Docker:
 
 ```bash
@@ -52,11 +55,13 @@ within the paper, within the ink, never too far back. The browser runs the same 
 drawing appears instantly, but only the server's version is kept. A test throws 500 rounds of
 absurd input at it.
 
-**Nobody can hold up the line.** If you don't start in time, you're skipped. If you close the tab
-halfway through, your bit is kept as it is.
+**Nobody can hold up the line.** If you don't start in time, you're skipped, and that was your turn.
+If you close the tab halfway through, your bit is kept as it is. The next turn goes to whoever has
+waited longest since their last one, so ten open tabs don't get you ten turns.
 
 **Nothing is lost.** The line is an append-only log and every bit is on disk before anyone is told
-it exists. A write cut short by a crash is trimmed when the server starts again. If the server is
+it exists. A write cut short by a crash is trimmed when the server starts again, and one cut short
+by a full disk is undone on the spot. If the server is
 stopped while someone is drawing, their bit is saved first, and browsers reconnect by themselves.
 
 **Slow readers can't slow everyone down.** Each message is encoded once and handed to everybody

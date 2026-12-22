@@ -22,13 +22,13 @@ export class Online {
   constructor(hear) { this.hear = hear; this.wait = 500; }
   async open() { const r = await fetch('api/line', { cache: 'no-store' }); if (!r.ok || !/json/.test(r.headers.get('content-type'))) throw new Error('no server'); const d = await r.json(); this.connect(); return { count: d.count, end: point(d.end), length: d.length, pages: d.pages }; }
   async pages() { return (await (await fetch('api/line', { cache: 'no-store' })).json()).pages; }
-  async chunk(k, last) { const r = await fetch(`api/chunk/${k}`, last ? { cache: 'no-store' } : {}); if (!r.ok) return null; const c = await r.json(); return { start: point(c.start), bits: c.bits }; }
+  async chunk(k) { const r = await fetch(`api/chunk/${k}`); if (!r.ok) return null; const c = await r.json(); return { start: point(c.start), bits: c.bits }; }
   connect() {
     const ws = this.ws = new WebSocket(new URL('live', location.href.replace(/^http/, 'ws')));
     ws.onmessage = e => { this.wait = 500; const m = JSON.parse(e.data); if (m.end) m.end = point(m.end); this.hear(m); };
     ws.onclose = () => { this.hear({ t: 'lost' }); setTimeout(() => this.connect(), this.wait *= 1.6 + Math.random() * 0.4); if (this.wait > 20000) this.wait = 20000; };
   }
-  say(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  say(m) { if (this.ws?.readyState !== 1) return false; this.ws.send(JSON.stringify(m)); return true; }
 }
 
 export class Solo {

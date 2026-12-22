@@ -9,10 +9,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -94,16 +96,28 @@ func (s *Server) Routes() http.Handler {
 	})
 	mux.HandleFunc("GET /api/chunk/{k}", func(w http.ResponseWriter, r *http.Request) {
 		k, err := strconv.Atoi(r.PathValue("k"))
-		c, ok := s.line.Chunk(k)
-		if err != nil || !ok {
+		if err != nil {
+			http.Error(w, "that isn't a number", http.StatusBadRequest)
+			return
+		}
+		b, ok := s.line.Chunk(k)
+		if !ok {
 			http.Error(w, "the line isn't that long yet", http.StatusNotFound)
 			return
 		}
-		cache := "no-cache"
-		if c.Full {
-			cache = "public, max-age=3600" // not forever: a bit may have to be straightened
+		// browsers keep their copy but always ask whether it still holds, because a
+		// bit can be straightened at any time and must not live on in a cache
+		sum := fnv.New64a()
+		sum.Write(b)
+		tag := fmt.Sprintf(`"%x"`, sum.Sum64())
+		w.Header().Set("ETag", tag)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
 		}
-		reply(w, cache, c)
+		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		st := s.stats()
@@ -145,19 +159,31 @@ func reply(w http.ResponseWriter, cache string, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// address says who somebody is, for sharing turns and limiting open pages. IPv6 hands
+// every household billions of addresses, so there only the network part counts.
 func (s *Server) address(r *http.Request) string {
+	who := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(who); err == nil {
+		who = h
+	}
 	if s.proxied {
-		// the last entry is the one our own proxy wrote; earlier ones can be made up
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
-			parts := strings.Split(f, ",")
-			return strings.TrimSpace(parts[len(parts)-1])
+		// proxies either extend this header or add a line of their own. Either way the
+		// very last entry is the one ours wrote, and anything before it can be made up.
+		if lines := r.Header.Values("X-Forwarded-For"); len(lines) > 0 {
+			parts := strings.Split(lines[len(lines)-1], ",")
+			who = strings.TrimSpace(parts[len(parts)-1])
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip, err := netip.ParseAddr(who)
 	if err != nil {
-		return r.RemoteAddr
+		return who
 	}
-	return host
+	if ip = ip.Unmap().WithZone(""); ip.Is6() {
+		if net, err := ip.Prefix(64); err == nil {
+			return net.String()
+		}
+	}
+	return ip.String()
 }
 
 func (s *Server) seat(addr string, by int) bool {

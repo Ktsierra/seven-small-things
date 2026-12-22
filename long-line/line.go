@@ -92,7 +92,19 @@ type Line struct {
 	starts []Point // where each bit begins
 	end    Point
 	length float64
-	file   *os.File
+	file   store
+	size   int64          // how much of the file is known to be good
+	broken error          // set if the disk is in a state we can't repair
+	pages  map[int][]byte // full chunks, encoded once
+}
+
+// store is the part of *os.File we need, so that tests can play a failing disk.
+type store interface {
+	io.Writer
+	io.Seeker
+	io.Closer
+	Truncate(size int64) error
+	Sync() error
 }
 
 type record struct {
@@ -106,7 +118,7 @@ func Open(path string) (*Line, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Line{file: f, end: Point{0, Height / 2}}
+	l := &Line{file: f, end: Point{0, Height / 2}, pages: map[int][]byte{}}
 	r := bufio.NewReaderSize(f, 1<<16)
 	var good int64
 	for {
@@ -133,6 +145,7 @@ func Open(path string) (*Line, error) {
 	if err := f.Truncate(good); err != nil {
 		return nil, err
 	}
+	l.size = good
 	_, err = f.Seek(good, io.SeekStart)
 	return l, err
 }
@@ -147,15 +160,32 @@ func (l *Line) push(b Bit) {
 	}
 }
 
+// write appends one record, or leaves the file exactly as it was. A full disk can
+// accept half a record, and carrying on after that would bury the damage in the middle.
 func (l *Line) write(v any) error {
+	if l.broken != nil {
+		return l.broken
+	}
 	row, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	if _, err = l.file.Write(append(row, '\n')); err != nil {
-		return err
+	row = append(row, '\n')
+	if _, err = l.file.Write(row); err == nil {
+		err = l.file.Sync()
 	}
-	return l.file.Sync()
+	if err == nil {
+		l.size += int64(len(row))
+		return nil
+	}
+	undo := l.file.Truncate(l.size)
+	if undo == nil {
+		_, undo = l.file.Seek(l.size, io.SeekStart)
+	}
+	if undo != nil {
+		l.broken = fmt.Errorf("the line's file can't be repaired: %w", errors.Join(err, undo))
+	}
+	return err
 }
 
 // Add saves a finished bit. It is on disk before anybody is told it exists.
@@ -182,6 +212,7 @@ func (l *Line) Straighten(n int) error {
 		return err
 	}
 	l.straighten(n)
+	delete(l.pages, (n-1)/ChunkSize)
 	return nil
 }
 
@@ -200,23 +231,38 @@ func (l *Line) straighten(n int) {
 	l.length += math.Hypot(float64(dx), float64(dy)) - was
 }
 
-// Chunk is a page of the line. Full pages never change, so browsers may keep them.
+// Chunk is a page of the line.
 type Chunk struct {
 	From  int   `json:"from"`
 	Start Point `json:"start"`
 	Bits  []Bit `json:"bits"`
-	Full  bool  `json:"-"`
 }
 
-func (l *Line) Chunk(k int) (Chunk, bool) {
+// Chunk returns page k as JSON. Full pages are encoded once and kept.
+func (l *Line) Chunk(k int) ([]byte, bool) {
 	l.mu.RLock()
-	defer l.mu.RUnlock()
-	from := k * ChunkSize
-	if k < 0 || from >= len(l.bits) {
-		return Chunk{}, false
+	if k < 0 || k > len(l.bits)/ChunkSize || k*ChunkSize >= len(l.bits) {
+		l.mu.RUnlock()
+		return nil, false
 	}
+	if b, ok := l.pages[k]; ok {
+		l.mu.RUnlock()
+		return b, true
+	}
+	l.mu.RUnlock()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	from := k * ChunkSize
 	to := min(from+ChunkSize, len(l.bits))
-	return Chunk{From: from + 1, Start: l.starts[from], Bits: append([]Bit(nil), l.bits[from:to]...), Full: to-from == ChunkSize}, true
+	b, err := json.Marshal(Chunk{From: from + 1, Start: l.starts[from], Bits: l.bits[from:to]})
+	if err != nil {
+		return nil, false
+	}
+	if to-from == ChunkSize {
+		l.pages[k] = b
+	}
+	return b, true
 }
 
 // Pages lists the x position where each chunk starts, so a browser can find its place.

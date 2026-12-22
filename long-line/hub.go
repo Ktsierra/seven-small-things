@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"time"
 )
 
@@ -14,14 +15,15 @@ type Hub struct {
 	rules Rules
 	log   *slog.Logger
 
-	people  map[*Person]bool
-	queue   []*Person
-	turn    *turn
-	fresh   []int // steps drawn since the last broadcast
-	ticks   int
-	crowd   bool // the number of people or the queue changed
-	stats   Stats
-	drawnAt map[string]time.Time // when each address last had a turn
+	people map[*Person]bool
+	queue  []*Person
+	turn   *turn
+	fresh  []int // steps drawn since the last broadcast
+	ticks  int
+	crowd  bool // the number of people or the queue changed
+	stats  Stats
+	moved  bool                 // somebody's place in the queue changed
+	lastAt map[string]time.Time // when each address last had a turn, used or not
 }
 
 type Rules struct {
@@ -43,9 +45,11 @@ type turn struct {
 // Person is somebody with the page open. Out is filled by the hub and emptied by
 // the connection. If it fills up they're too slow, and get disconnected.
 type Person struct {
-	Out  chan []byte
-	Addr string
-	gone bool
+	Out    chan []byte
+	Addr   string
+	gone   bool
+	queued bool
+	place  int // the last place they were told
 }
 
 type Stats struct{ People, Waiting, Peak, Turns, Dropped int }
@@ -70,7 +74,7 @@ type (
 )
 
 func NewHub(l *Line, r Rules, log *slog.Logger) *Hub {
-	return &Hub{line: l, rules: r, log: log, news: make(chan any, 1024), people: map[*Person]bool{}, drawnAt: map[string]time.Time{}}
+	return &Hub{line: l, rules: r, log: log, news: make(chan any, 1024), people: map[*Person]bool{}, lastAt: map[string]time.Time{}}
 }
 
 func (h *Hub) Tell(m any) { h.news <- m }
@@ -91,11 +95,12 @@ func (h *Hub) Run(stop <-chan struct{}) {
 				h.pass()
 			}
 			h.clock(now)
+			h.places()
 		case now := <-second.C:
 			h.headcount()
-			for a, t := range h.drawnAt {
-				if now.Sub(t) > h.rules.Rest {
-					delete(h.drawnAt, a)
+			for a, t := range h.lastAt {
+				if now.Sub(t) > h.rules.Rest+10*time.Minute {
+					delete(h.lastAt, a)
 				}
 			}
 		case <-stop:
@@ -124,25 +129,27 @@ func (h *Hub) hear(m any) {
 	case left:
 		h.remove(m.p)
 	case asked:
-		if !h.people[m.p] {
-			return
+		if !h.people[m.p] || m.want == m.p.queued || m.want && h.drawing(m.p) {
+			return // asking twice changes nothing
 		}
-		h.unqueue(m.p)
-		if m.want && !h.drawing(m.p) {
+		if m.want {
+			m.p.queued, m.p.place = true, 0
 			h.queue = append(h.queue, m.p)
+		} else {
+			h.unqueue(m.p)
 		}
-		h.crowd = true
-		h.places()
+		h.crowd, h.moved = true, true
 		h.next()
 	case drew:
 		if !h.drawing(m.p) {
 			return
 		}
-		if !h.turn.started {
+		steps := h.turn.pen.Move(m.steps)
+		if len(steps) > 0 && !h.turn.started { // the clock starts with the first real mark
 			h.turn.started = true
 			h.turn.ends = time.Now().Add(h.rules.Draw)
 		}
-		h.fresh = append(h.fresh, h.turn.pen.Move(m.steps)...)
+		h.fresh = append(h.fresh, steps...)
 		if h.turn.pen.Dry() {
 			h.finish()
 		}
@@ -173,25 +180,28 @@ func (h *Hub) clock(now time.Time) {
 	}
 }
 
-// next calls the first person in the queue who hasn't just had a turn. If everyone
-// waiting has, the one who has rested longest still has to sit out the rest.
+// order is who goes when: whoever's address has waited longest since its last turn,
+// and otherwise first come, first served. Opening ten pages doesn't get you ten turns.
+func (h *Hub) order() []*Person {
+	q := slices.Clone(h.queue)
+	slices.SortStableFunc(q, func(a, b *Person) int { return h.lastAt[a.Addr].Compare(h.lastAt[b.Addr]) })
+	return q
+}
+
 func (h *Hub) next() {
 	if h.turn != nil || len(h.queue) == 0 {
 		return
 	}
-	for i, p := range h.queue {
-		if t, ok := h.drawnAt[p.Addr]; ok && time.Since(t) < h.rules.Rest {
-			continue
-		}
-		h.queue = append(h.queue[:i:i], h.queue[i+1:]...)
-		_, end, _ := h.line.Now()
-		h.turn = &turn{who: p, pen: NewPen(end), ends: time.Now().Add(h.rules.PenDown)}
-		h.crowd = true
-		h.all(map[string]any{"t": "turn"})
-		h.send(p, map[string]any{"t": "go", "wait": h.rules.PenDown.Milliseconds(), "draw": h.rules.Draw.Milliseconds()})
-		h.places()
-		return
+	p := h.order()[0]
+	if t, ok := h.lastAt[p.Addr]; ok && time.Since(t) < h.rules.Rest {
+		return // everyone waiting has only just had a turn
 	}
+	h.unqueue(p)
+	_, end, _ := h.line.Now()
+	h.turn = &turn{who: p, pen: NewPen(end), ends: time.Now().Add(h.rules.PenDown)}
+	h.crowd, h.moved = true, true
+	h.all(map[string]any{"t": "turn"})
+	h.send(p, map[string]any{"t": "go", "wait": h.rules.PenDown.Milliseconds(), "draw": h.rules.Draw.Milliseconds()})
 }
 
 // finish ends the turn: the bit is saved, or forgotten if nothing was drawn.
@@ -200,6 +210,8 @@ func (h *Hub) finish() {
 	if t == nil {
 		return
 	}
+	h.lastAt[t.who.Addr] = time.Now() // a wasted turn is still a turn
+	h.moved = true
 	if t.pen.Empty() {
 		h.turn = nil
 		h.all(map[string]any{"t": "skip"})
@@ -215,7 +227,6 @@ func (h *Hub) finish() {
 		return
 	}
 	h.stats.Turns++
-	h.drawnAt[t.who.Addr] = time.Now()
 	_, _, length := h.line.Now()
 	h.all(map[string]any{"t": "end", "n": b.N, "at": b.At, "length": length})
 	h.send(t.who, map[string]any{"t": "yours", "n": b.N})
@@ -237,9 +248,18 @@ func (h *Hub) headcount() {
 	}
 }
 
+// places tells people where they are in the queue, at most once a tick and only if
+// it changed. Doing it on every arrival would mean n messages for n people, n times.
 func (h *Hub) places() {
-	for i, p := range h.queue {
-		h.send(p, map[string]any{"t": "place", "place": i + 1})
+	if !h.moved {
+		return
+	}
+	h.moved = false
+	for i, p := range h.order() {
+		if p.place != i+1 {
+			p.place = i + 1
+			h.send(p, map[string]any{"t": "place", "place": p.place})
+		}
 	}
 }
 
@@ -279,11 +299,11 @@ func (h *Hub) remove(p *Person) {
 	if h.drawing(p) {
 		h.finish()
 	}
-	h.crowd = true
-	h.places()
+	h.crowd, h.moved = true, true
 }
 
 func (h *Hub) unqueue(p *Person) {
+	p.queued = false
 	for i, q := range h.queue {
 		if q == p {
 			h.queue = append(h.queue[:i:i], h.queue[i+1:]...)

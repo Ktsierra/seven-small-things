@@ -87,10 +87,20 @@ func main() {
 }
 
 // each connection comes from its own loopback address, like real people do
+// Every robot needs an address of its own, because the server shares turns and limits open
+// pages by address. Linux and Windows let us use all of 127.x.x.x for that. macOS doesn't,
+// so there the header has to do, and the server has to be started with -proxied.
 func dial(ctx context.Context, url string, i int) (*websocket.Conn, error) {
-	from := &net.TCPAddr{IP: net.IPv4(127, 1+byte(i>>16), byte(i>>8), 1+byte(i)%250)}
-	d := net.Dialer{LocalAddr: from, Timeout: 10 * time.Second}
-	c, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: &http.Client{Transport: &http.Transport{DialContext: d.DialContext}}})
+	ip := net.IPv4(127, 1+byte(i>>16), byte(i>>8), 1+byte(i)%250)
+	d := net.Dialer{Timeout: 10 * time.Second}
+	if l, err := net.ListenTCP("tcp", &net.TCPAddr{IP: ip}); err == nil {
+		l.Close()
+		d.LocalAddr = &net.TCPAddr{IP: ip}
+	}
+	c, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
+		HTTPClient: &http.Client{Transport: &http.Transport{DialContext: d.DialContext}},
+		HTTPHeader: http.Header{"X-Forwarded-For": {ip.String()}},
+	})
 	if err == nil {
 		c.SetReadLimit(1 << 20)
 	}
