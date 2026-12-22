@@ -28,6 +28,9 @@ npm test
 
 The camera needs `https://` or `localhost`. Without one, open a photo of a card instead.
 
+On a phone, choose “Add to Home Screen” and it becomes an app that works in airplane mode. The games
+are on the paper, so there's nothing left to download.
+
 If you host it on a real site, the cards you print from there also carry its address, so
 anybody's normal phone camera can open them straight into the game.
 
@@ -78,6 +81,7 @@ The rest of it is on one card's worth of reference in the editor. Mistakes are e
 | `card.js` | Compression, a checksum, and turning bytes into QR-friendly text |
 | `qr.js` | A QR encoder written from the standard, versions 1 to 40 |
 | `print.js` | Draws the card. The machine plays the game for a moment and prints a screenshot in two inks |
+| `sw.js` | Keeps the console itself on the device, so it works offline |
 | `scanner.js` | Finds a card in the camera or a photo, in a worker, using [jsQR](https://github.com/cozmo/jsQR) |
 
 **Making it small.** One byte pushes any number from 0 to 127, and the first sixteen variables get

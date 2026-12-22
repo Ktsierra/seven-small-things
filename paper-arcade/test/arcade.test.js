@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { compile } from '../js/lang.js';
 import { Machine, SIZE } from '../js/machine.js';
 import { pack, unpack, toText, fromText, segments } from '../js/card.js';
@@ -133,4 +133,10 @@ test('the landing ground has no seam at the edge', () => {
 test('drawing off the screen is safe', () => {
   const m = run('sprite s "XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX" frame { rect -50, -50, 999, 999, red  circ 200, 200, 90, blue  line -999, 5, 999, 9, lime  spr s, 125, -3, white  text "OFF", 126, 126, white  dot 500, 500, red }');
   assert.equal(m.screen.length, SIZE * SIZE); assert.equal(m.halted, null);
+});
+
+test('the offline copy is complete', () => {
+  const at = f => new URL('../' + f, import.meta.url), list = readFileSync(at('sw.js'), 'utf8').match(/FILES = \[(.*?)\]/s)[1].match(/'([^']+)'/g).map(s => s.slice(1, -1));
+  for (const f of list) assert.ok(existsSync(at(f)), f + ' is listed but missing');
+  for (const f of readdirSync(at('js'))) assert.ok(list.includes('js/' + f), f + ' would be missing offline');
 });

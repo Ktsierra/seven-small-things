@@ -1,0 +1,15 @@
+{
+  "name": "Paper Arcade",
+  "short_name": "Paper Arcade",
+  "description": "A games console whose cartridges are printed on paper.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2a5bd7",
+  "theme_color": "#2a5bd7",
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
