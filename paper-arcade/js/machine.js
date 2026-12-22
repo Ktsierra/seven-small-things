@@ -5,7 +5,7 @@ import { OP } from './ops.js';
 import { FONT } from './font.js';
 
 export const SIZE = 128;
-const BUDGET = 60000;
+const BUDGET = 60000;     // steps per frame. Drawing costs more, by how much it draws
 
 export class Machine {
   constructor(bytes, seed = 1) {
@@ -123,14 +123,14 @@ export class Machine {
           case OP.SIN: S.push(Math.sin(pop() * Math.PI / 180)); break;
           case OP.COS: S.push(Math.cos(pop() * Math.PI / 180)); break;
           case OP.SGN: S.push(Math.sign(pop())); break;
-          case OP.CLS: this.screen.fill(pop() & 15); break;
-          case OP.RECT: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); this.rect(a, b, d, e, f); left -= 20; break;
-          case OP.CIRC: e = pop(); d = pop(); b = pop(); a = pop(); this.circ(a, b, d, e); left -= 30; break;
-          case OP.LINE: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); this.line(a, b, d, e, f); left -= 20; break;
+          case OP.CLS: this.screen.fill(pop() & 15); left -= 100; break;
+          case OP.RECT: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); left -= 20 + this.rect(a, b, d, e, f) / 32; break;
+          case OP.CIRC: e = pop(); d = pop(); b = pop(); a = pop(); this.circ(a, b, d, e); left -= 30 + Math.min(200, Math.abs(d)) * 10; break;
+          case OP.LINE: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); left -= 20 + this.line(a, b, d, e, f); break;
           case OP.DOT: d = pop(); b = pop(); a = pop(); this.dot(Math.floor(a), Math.floor(b), d); break;
-          case OP.SPR: e = pop(); d = pop(); b = pop(); a = pop(); this.sprite(a, b, d, e); left -= 10; break;
-          case OP.TEXT: { const n = c[pc++], s = String.fromCharCode(...c.subarray(pc, pc + n)); pc += n; d = pop(); b = pop(); a = pop(); this.print(s, a, b, d); break; }
-          case OP.NUM: e = pop(); d = pop(); b = pop(); a = pop(); this.print(String(Math.floor(a)), b, d, e); break;
+          case OP.SPR: e = pop(); d = pop(); b = pop(); a = pop(); this.sprite(a, b, d, e); left -= 40; break;
+          case OP.TEXT: { const n = c[pc++], s = String.fromCharCode(...c.subarray(pc, pc + n)); pc += n; d = pop(); b = pop(); a = pop(); this.print(s, a, b, d); left -= 10 + n * 12; break; }
+          case OP.NUM: e = pop(); d = pop(); b = pop(); a = pop(); this.print(String(Math.floor(a)), b, d, e); left -= 60; break;
           case OP.BEEP: b = pop(); a = pop(); if (this.sounds.length < 6) this.sounds.push(['beep', a, Math.max(1, Math.min(60, b))]); break;
           case OP.NOISE: a = pop(); if (this.sounds.length < 6) this.sounds.push(['noise', 0, Math.max(1, Math.min(60, a))]); break;
           case OP.SHAKE: this.shake = Math.min(12, Math.max(this.shake, pop())); break;
@@ -147,9 +147,10 @@ export class Machine {
   rect(x, y, w, h, col) {
     const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y)), x1 = Math.min(SIZE, Math.floor(x + w)), y1 = Math.min(SIZE, Math.floor(y + h));
     for (let j = y0; j < y1; j++) if (x1 > x0) this.screen.fill(col & 15, j * SIZE + x0, j * SIZE + x1);
+    return Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
   }
   circ(x, y, r, col) { r = Math.min(200, Math.abs(r)); x = Math.floor(x); y = Math.floor(y); for (let j = -Math.ceil(r); j <= r; j++) { const w = Math.floor(Math.sqrt(Math.max(0, r * r - j * j + r * 0.6))); if (y + j >= 0 && y + j < SIZE) this.rect(x - w, y + j, w * 2 + 1, 1, col); } }
-  line(x0, y0, x1, y1, col) { [x0, y0, x1, y1] = [x0, y0, x1, y1].map(v => Math.max(-999, Math.min(999, Math.floor(v)))); const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) this.dot(Math.round(x0 + ((x1 - x0) * i) / (n || 1)), Math.round(y0 + ((y1 - y0) * i) / (n || 1)), col); }
+  line(x0, y0, x1, y1, col) { [x0, y0, x1, y1] = [x0, y0, x1, y1].map(v => Math.max(-999, Math.min(999, Math.floor(v)))); const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) this.dot(Math.round(x0 + ((x1 - x0) * i) / (n || 1)), Math.round(y0 + ((y1 - y0) * i) / (n || 1)), col); return n; }
   // a negative colour flips the sprite left to right (-16 flips colour 0)
   sprite(id, x, y, col) { const s = this.sprites[Math.floor(id)]; if (!s) return; x = Math.floor(x); y = Math.floor(y); const flip = col < 0, k = Math.abs(col) & 15; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (s[j] & (flip ? 1 << i : 128 >> i)) this.dot(x + i, y + j, k); }
   print(s, x, y, col) { x = Math.floor(x); y = Math.floor(y); for (const ch of s.toUpperCase()) { const g = FONT[ch]; if (g) for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if ((g >> (14 - j * 3 - i)) & 1) this.dot(x + i, y + j, col); x += 4; } }

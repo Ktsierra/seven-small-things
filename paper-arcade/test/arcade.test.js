@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { compile } from '../js/lang.js';
 import { Machine, SIZE } from '../js/machine.js';
 import { pack, unpack, toText, fromText, segments } from '../js/card.js';
-import { qr } from '../js/qr.js';
+import { qr, capacity } from '../js/qr.js';
 import { GAMES } from '../js/games.js';
 
 const jsQR = (() => { const m = { exports: {} }; new Function('module', 'exports', readFileSync(new URL('../vendor/jsQR.js', import.meta.url), 'utf8'))(m, m.exports); return m.exports.default || m.exports; })();
@@ -22,6 +22,11 @@ test('arithmetic', () => {
   assert.equal(value('min(3, 8) + max(3, 8) + abs(-2) + flr(2.9) + sgn(-4)'), 14);
   assert.equal(value('1 < 2 and not (3 < 2) or 0'), 1);
   assert.ok(Math.abs(value('sin(90) + cos(180)')) < 1e-9);
+});
+
+test('fractions of any size keep their value', () => {
+  for (const v of [0.0009, 0.0004, 0.0012, 0.001, 0.012, 0.014, 0.045, 1.4, 1 / 3, 2.25, 99.9, 150.5, 1000.25, 20000.5]) for (const s of [1, -1]) { const got = value(String(s * v)); assert.ok(Math.abs(got - s * v) <= v * 0.0021, `${s * v} became ${got}`); }
+  assert.equal(value('0.5'), 0.5); assert.equal(value('0.1 * 10'), 1);
 });
 
 test('loops, lists and functions', () => {
@@ -47,7 +52,18 @@ test('mistakes are explained in plain words, with the line', () => {
   says('var red = 1 frame { }', /already means something/);
   says('var x = 1', /needs a “frame/);
   says('frame { rect 1, 2, 3 }', /takes 5 values/);
+  says('frame { } def', /needs a name/);
+  says('def frame { }', /already used|needs a name|expected/);
+  assert.equal(run('frame { text("HI", 3, 3, white) score = 7 }').score, 7);
   says('frame { ♥ }', /don't understand/);
+});
+
+test('drawing uses up time as well', () => {
+  const words = 'W'.repeat(120);
+  for (const src of [`frame { for k = 0 to 9999 { text "${words}", 0, 0, white } }`, 'frame { while 1 { cls red } }', 'frame { while 1 { circ 64, 64, 200, red } }', 'frame { while 1 { rect 0, 0, 128, 128, red } }', 'frame { while 1 { line -999, -999, 999, 999, red } }']) {
+    const m = new Machine(compile(src).bytes), t = performance.now(); m.frame(0);
+    assert.match(m.halted, /stuck/); assert.ok(performance.now() - t < 120, `${src.slice(0, 40)} took ${performance.now() - t} ms`);
+  }
 });
 
 test('a card cannot hang or crash the console', () => {
@@ -97,6 +113,21 @@ test('QR codes of every size and level read back', () => {
   let s = 'PAPER ARCADE 0123456789 $%*+-./:'; while (s.length < 1500) s += s;
   for (const level of ['L', 'M', 'Q']) for (const n of [1, 20, 90, 250, 600, 1200]) { const c = qr(s.slice(0, n), { levels: [level] }), r = jsQR(...picture(c, 3)); assert.equal(r?.data, s.slice(0, n), `${level} ${n} (version ${c.version})`); }
   assert.equal(jsQR(...picture(qr('hello, wörld ✂')))?.data, 'hello, wörld ✂');
+});
+
+test('every version a card can use reads back', () => {
+  const s = Array.from({ length: 1900 }, (_, i) => 'PAPER0123456789ARCADE*+-./:'[(i * i + 7 * i) % 27]).join('');
+  for (let v = 1; v <= 30; v++) { const n = Math.floor(((capacity(v, 'M') * 8 - 20) / 5.5)) - 1, c = qr(s.slice(0, n), { levels: ['M'], min: v, max: v }), r = jsQR(...picture(c, 3)); assert.equal(c.version, v); assert.equal(r?.data, s.slice(0, n), `version ${v}`); }
+});
+
+test('the swarm shoots, and speeds up', () => {
+  let shots = 0; const m = new Machine(compile(GAMES.find(g => g.id === 'swarm').source).bytes, 5);
+  for (let i = 0; i < 1500 && !m.over; i++) { const was = m.lists[4].slice(); m.frame(0); m.lists[4].forEach((y, k) => { if (y < was[k] && y < 120) shots++; }); }
+  assert.ok(shots > 5, `${shots} shots`);
+});
+
+test('the landing ground has no seam at the edge', () => {
+  for (let seed = 1; seed < 40; seed++) { const m = new Machine(compile(GAMES.find(g => g.id === 'soft-landing').source).bytes, seed); m.vars[0] = 120; m.vars[1] = 30; m.vars[2] = 1; m.vars[3] = -0.2; for (let i = 0; i < 20; i++) m.frame(0); assert.ok(!m.over, `crashed in open sky, seed ${seed}`); assert.ok(m.vars[0] < 60, 'did not cross'); }
 });
 
 test('drawing off the screen is safe', () => {

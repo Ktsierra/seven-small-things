@@ -127,6 +127,7 @@ var x, y, vx, vy, fuel, pad, wide, k, calm, h, level, g
 list land[17]
 
 def ground(at) {
+  at = at % 128
   if at >= pad and at <= pad + wide { return land[flr(pad / 8)] }
   k = flr(at / 8)
   return land[k] + (land[k + 1] - land[k]) * (at % 8) / 8
@@ -137,6 +138,7 @@ def plan() {
   wide = max(24 - level * 2, 10)
   pad = 8 * flr(1 + rnd(12))
   for k = 0 to 16 { land[k] = 92 + rnd(28) - (k % 5 == 0) * 14 }
+  land[16] = land[0]
   x = 60  y = 10  vx = rnd(1) - 0.5  vy = 0  fuel = 100  calm = 0
 }
 
@@ -215,7 +217,7 @@ frame {
     for k = 0 to 5 { if sy[k] < 0 and cool == 0 { sx[k] = x + 3  sy[k] = 112  cool = 7  beep 84, 2 } }
   }
   drift = sin(time * (1.5 + wave / 4)) * 14
-  drop += 0.012 * wave + (32 - left0) * 0.0012
+  drop += 0.012 * wave + (32 - left0) * 0.0004
 
   for k = 0 to 31 {
     if live[k] {
@@ -226,7 +228,7 @@ frame {
         if abs(sx[j] - bx - 4) < 5 and abs(sy[j] - by - 3) < 6 { live[k] = 0  sy[j] = -9  left0 -= 1  score += 10 * wave  noise 4  boom = 6  hitx = bx  bt = by }
       }
       if by > 106 { shake 10  noise 30  over }
-      if rnd(1) < 0.0009 + wave * 0.0004 { for j = 0 to 7 { if ey[j] > 128 and by > 0 { ey[j] = by + 8  ex[j] = bx + 4  by = -99 } } }
+      if rnd(1) < 0.0002 + wave * 0.0001 { for j = 0 to 7 { if ey[j] > 128 and by > 0 { ey[j] = by + 8  ex[j] = bx + 4  by = -99 } } }
     }
   }
   if boom { circ hitx + 4, bt + 4, 8 - boom, yellow  boom -= 1 }
@@ -264,21 +266,23 @@ frame {
   if hit {
     cut = x - lx[n]
     if abs(cut) >= w { noise 30  shake 9  over }
-    if abs(cut) < 2.5 {
-      x = lx[n]  streak += 1  shine = 8
-      beep 60 + min(streak, 12) * 2, 8
-      if streak > 2 { w = min(w + 4, 60)  x = max(x - 2, 0) }
-    } else {
-      streak = 0  noise 4  beep 48, 5
-      fw = abs(cut)  fall = 1  fc = n
-      if cut > 0 { fx = lx[n] + w } else { fx = x  x = lx[n] }
-      w -= fw
+    else {
+      if abs(cut) < 2.5 {
+        x = lx[n]  streak += 1  shine = 8
+        beep 60 + min(streak, 12) * 2, 8
+        if streak > 2 { w = min(w + 4, 60)  x = max(x - 2, 0) }
+      } else {
+        streak = 0  noise 4  beep 48, 5
+        fw = abs(cut)  fall = 1  fc = n
+        if cut > 0 { fx = lx[n] + w } else { fx = x  x = lx[n] }
+        w -= fw
+      }
+      n += 1  score = n
+      lx[n] = x  lw[n] = w
+      fast = min(1.2 + n * 0.045, 4)
+      dir = -dir
+      if dir > 0 { x = -w } else { x = 128 }
     }
-    n += 1  score = n
-    lx[n] = x  lw[n] = w
-    fast = min(1.2 + n * 0.045, 4)
-    dir = -dir
-    if dir > 0 { x = -w } else { x = 128 }
   }
   x += dir * fast
   if x > 132 { dir = -1 }
@@ -320,6 +324,7 @@ list ty[8]
 list kind[8]
 var x, y, vx, vy, charge, k, depth, cam, w, hp, safe, combo, c
 
+def gone(k) { ty[k] += 368  tx[k] = 14 + rnd(90)  kind[k] = rnd(3) > 1 }
 def hurt() { hp -= 1  safe = 50  shake 7  noise 15  if hp == 0 { over } }
 
 start {
@@ -364,14 +369,14 @@ frame {
   }
 
   for k = 0 to 7 {
-    if ty[k] < cam - 10 { ty[k] += 368  tx[k] = 14 + rnd(90)  kind[k] = rnd(3) > 1 }
+    if ty[k] < cam - 10 { gone(k) }
     if kind[k] {
       tx[k] += sgn(x - tx[k]) * 0.35
       spr bat, tx[k], ty[k] - cam + sin(time * 9 + k * 50) * 3, red + time / 6 % 2
     } else { circ tx[k] + 4, ty[k] - cam + 4, 2, yellow  dot tx[k] + 3, ty[k] - cam + 3, white }
     if abs(tx[k] - x) < 7 and abs(ty[k] - y) < 8 {
-      if kind[k] == 0 { score += 25  beep 76, 5  ty[k] = -99 }
-      else if vy > 0.4 and y < ty[k] - 2 { combo += 1  score += 10 * combo  vy = -2  charge = 20  beep 60 + combo * 3, 6  ty[k] = -99 }
+      if kind[k] == 0 { score += 25  beep 76, 5  gone(k) }
+      else if vy > 0.4 and y < ty[k] - 2 { combo += 1  score += 10 * combo  vy = -2  charge = 20  beep 60 + combo * 3, 6  gone(k) }
       else if safe == 0 { hurt()  vy = -1.5 }
     }
   }

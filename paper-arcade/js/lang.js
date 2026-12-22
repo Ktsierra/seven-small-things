@@ -58,7 +58,7 @@ export function compile(src) {
       else if (eat('sprite')) sprite();
       else if (eat('var')) do { const n = name('variable'); taken(n); const id = addVar(n); if (eat('=')) inits.push([id, expr({})]); } while (eat(','));
       else if (eat('list')) do { const n = name('list'); taken(n); need('[', 'and a size'); const s = T[p++]; if (s.k !== 'num' || s.v < 1 || s.v > 4096) fail('a list needs a size from 1 to 4096.', s); need(']'); lists.set(n, lists.size); listSizes.push(s.v); } while (eat(','));
-      else if (eat('def')) { const n = T[p++].v, d = defs.get(n); if (d.body || vars.has(n) || lists.has(n) || sprites.has(n) || RESERVED.has(n)) fail(`“${n}” is already used.`, t); const scope = {}; need('('); if (!peek(')')) do { const a = name('input'); scope[a] = d.args.length; d.args.push(a); } while (eat(',')); need(')'); d.scope = scope; d.body = block(scope); }
+      else if (eat('def')) { if (T[p].k !== 'word') fail('“def” needs a name, like def jump() { }.'); const n = T[p++].v, d = defs.get(n); if (!d || d.body || vars.has(n) || lists.has(n) || sprites.has(n) || RESERVED.has(n)) fail(`“${n}” is already used.`, t); const scope = {}; need('('); if (!peek(')')) do { const a = name('input'); scope[a] = d.args.length; d.args.push(a); } while (eat(',')); need(')'); d.scope = scope; d.body = block(scope); }
       else if (eat('start')) { if (start) fail('there can only be one “start”.', t); start = block({}); }
       else if (eat('frame')) { if (frame) fail('there can only be one “frame”.', t); frame = block({}); }
       else fail(`“${t.v}” can't go here. A card is made of title, sprite, var, list, def, start and frame.`);
@@ -90,7 +90,7 @@ export function compile(src) {
       return { k: 'for', id, from, to, by, body: block(scope), line };
     }
     if (eat('return')) { if (peek('}')) return { k: 'return', e: null, line }; return { k: 'return', e: expr(scope), line }; }
-    if (eat('text')) { if (T[p].k !== 'str') fail('text needs words in quotes first.'); const s = T[p++].v; need(','); const args = [expr(scope)]; need(','); args.push(expr(scope)); need(','); args.push(expr(scope)); return { k: 'text', s, args, line }; }
+    if (eat('text')) { const paren = eat('('); if (T[p].k !== 'str') fail('text needs words in quotes first.'); const s = T[p++].v; const args = []; for (let i = 0; i < 3; i++) { need(',', '(text takes words, x, y and a colour)'); args.push(expr(scope)); } if (paren) need(')'); return { k: 'text', s, args, line }; }
     if (t.k !== 'word') fail(`“${t.v}” can't start a line.`);
     p++;
     if (t.v in WORDS) {
@@ -167,8 +167,18 @@ export function compile(src) {
       if (v >= -32768 && v < 32768) return emit(OP.PUSH16, (v >> 8) & 255, v & 255);
       throw new SlipError(`${v} is too big. Numbers go up to 32767.`);
     }
-    const f = Math.round(v * 256); if (f < -32768 || f > 32767) { number(Math.trunc(v)); return; }
-    emit(OP.PUSHF, (f >> 8) & 255, f & 255);
+    // fractions are stored in steps of 1/256, which is no good for something like 0.0009.
+    // When that's too coarse, or no shorter, write it as one whole number over another
+    const f = Math.round(v * 256), fine = f >= -32768 && f <= 32767 && Math.abs(f / 256 - v) <= Math.abs(v) * 0.002, r = ratio(v);
+    if (fine && (f / 256 === v || !r || r.size > 3)) return emit(OP.PUSHF, (f >> 8) & 255, f & 255);
+    if (!r) return number(Math.round(v));
+    number(r.a); number(r.b); emit(OP.DIV);
+  }
+  const bytesFor = n => (n >= 0 && n < 128 ? 1 : Math.abs(n) < 256 ? 2 : 3);
+  function ratio(v) {
+    let best = null;
+    for (let b = 2; b < 32768; b++) { const a = Math.round(v * b); if (!a || Math.abs(a) > 32767 || Math.abs(a / b - v) > Math.abs(v) * 0.002) continue; const size = bytesFor(a) + bytesFor(b) + 1, off = Math.abs(a / b - v); if (!best || size < best.size || (size === best.size && off < best.off - 1e-12)) best = { a, b, size, off }; if (b > 255 && best.size <= 5) break; }
+    return best;
   }
   function value(e) {
     switch (e.k) {

@@ -23,7 +23,9 @@ const WHEN = { 'Long Dog': 760, 'Night Drive': 78, Swarm: 170, 'Soft Landing': 1
 export function photograph(bytes) {
   const m = new Machine(bytes, 11), bot = BOTS[m.title] || (n => [0, 2, 16, 1, 18][Math.floor(n / 15) % 5]);
   let shot = null;
-  for (let n = 0, end = WHEN[m.title] || 80; n < end && !m.over && !m.halted; n++) { m.frame(bot(n, m)); shot = m.screen.slice(); }
+  // an unknown card may be a slow one, so it doesn't get long to pose
+  const known = m.title in BOTS, until = performance.now() + (known ? 4000 : 250);
+  for (let n = 0, end = WHEN[m.title] || 80; n < end && !m.over && !m.halted && performance.now() < until; n++) { m.frame(bot(n, m)); shot = m.screen.slice(); }
   return shot || m.screen;
 }
 
@@ -42,7 +44,11 @@ export function separate(screen, [a, b], scale) {
   return c;
 }
 
-function wrap(g, s, w) { const out = []; let l = ''; for (const word of s.split(' ')) { const t = l ? l + ' ' + word : word; if (g.measureText(t).width > w && l) { out.push(l); l = word; } else l = t; } out.push(l); return out; }
+function wrap(g, s, w) {
+  // a word longer than the line is broken wherever it has to be
+  const words = s.split(' ').flatMap(x => { const bits = []; while (x.length > 1 && g.measureText(x).width > w) { let n = x.length - 1; while (n > 1 && g.measureText(x.slice(0, n)).width > w) n--; bits.push(x.slice(0, n)); x = x.slice(n); } return [...bits, x]; });
+  const out = []; let l = ''; for (const word of words) { const t = l ? l + ' ' + word : word; if (g.measureText(t).width > w && l) { out.push(l); l = word; } else l = t; } out.push(l); return out;
+}
 
 /** Paints a finished card and returns its canvas, or null if the game is too big to print. */
 export async function printCard({ bytes, title, how = '', inks = ['#2b3fd6', '#ff8a2b'] }, site = '') {
@@ -54,13 +60,15 @@ export async function printCard({ bytes, title, how = '', inks = ['#2b3fd6', '#f
   // left: colour, title, picture, rules
   const L = 452;
   g.fillStyle = b; g.fillRect(0, 0, L, c.height);
+  g.save(); g.beginPath(); g.rect(0, 0, L, c.height); g.clip();       // nothing may spill into the game
   g.textBaseline = 'alphabetic'; g.fillStyle = dark;
-  let s = 92; const fam = '"Dela Gothic One", "Arial Black", sans-serif'; do { g.font = `400 ${s}px ${fam}`; s -= 2; } while (g.measureText(title).width > L - 56 && s > 26);
+  let s = 92; const fam = '"Dela Gothic One", "Arial Black", sans-serif'; do { g.font = `400 ${s}px ${fam}`; s -= 2; } while (g.measureText(title).width > L - 56 && s > 12);
   g.fillText(title, 28, 40 + s * 0.95);
   const art = separate(photograph(bytes), inks, 3), ay = 160;
   g.fillStyle = a; g.fillRect(28 + 9, ay + 9, 396, 396);
   g.drawImage(art, 28, ay, 396, 396);
   g.fillStyle = dark; g.font = '700 29px "M PLUS Rounded 1c", Arial, sans-serif'; wrap(g, how, L - 56).slice(0, 4).forEach((l, i) => g.fillText(l, 28, ay + 452 + i * 37));
+  g.restore();
   // right: the game
   const box = CARD.w - L, m = Math.floor((box - 62) / (code.size + 2)), size = m * code.size, qx = L + Math.round((box - size) / 2), qy = Math.round((CARD.h - 54 - size) / 2);
   g.fillStyle = '#14122b'; for (let y = 0; y < code.size; y++) for (let x = 0; x < code.size; x++) if (code.get(x, y)) g.fillRect(qx + x * m, qy + y * m, m, m);
@@ -74,9 +82,9 @@ export function sheet(cards) {
   const c = document.createElement('canvas'); c.width = 2550; c.height = 3300; const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   const x0 = (c.width - 2 * CARD.w) / 2, y0 = (c.height - 4 * CARD.h) / 2;
-  cards.slice(0, 8).forEach((k, i) => g.drawImage(k, x0 + (i % 2) * CARD.w, y0 + Math.floor(i / 2) * CARD.h));
+  cards.forEach((k, i) => g.drawImage(k, x0 + (i % 2) * CARD.w, y0 + Math.floor(i / 2) * CARD.h));
   g.strokeStyle = '#9a98b0'; g.lineWidth = 2; g.setLineDash([14, 12]);
-  const rows = Math.ceil(Math.min(8, cards.length) / 2);
+  const rows = Math.ceil(cards.length / 2);
   for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(x0 + i * CARD.w, y0 - 40); g.lineTo(x0 + i * CARD.w, y0 + rows * CARD.h + 40); g.stroke(); }
   for (let i = 0; i <= rows; i++) { g.beginPath(); g.moveTo(x0 - 40, y0 + i * CARD.h); g.lineTo(x0 + 2 * CARD.w + 40, y0 + i * CARD.h); g.stroke(); }
   return c;

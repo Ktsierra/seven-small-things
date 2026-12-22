@@ -91,7 +91,8 @@ async function insert(card) {
   say(`${card.title}. ${card.how || 'Arrow keys and space.'}`); lcd.focus({ preventScroll: true });
   if (innerWidth <= 780) $('console').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
 }
-function eject() { if (camera.on) stopScan(); mode = 'idle'; game = null; cur = null; $('inserted').replaceChildren(); $('eject').disabled = true; say(''); document.querySelectorAll('.used').forEach(b => b.classList.remove('used')); speaker.slot(); }
+function eject() { stopScan(); mode = 'idle'; game = null; cur = null; $('inserted').replaceChildren(); $('eject').disabled = true; say(''); document.querySelectorAll('.used').forEach(b => b.classList.remove('used')); speaker.slot(); }
+const back = e => { if (e.detail && mode !== 'idle') lcd.focus({ preventScroll: true }); };      // a mouse click shouldn't take the space bar away from the game
 $('eject').onclick = eject; $('eject').disabled = true;
 
 async function found(text) {
@@ -107,13 +108,14 @@ const cards = [];
 function lay(card) {
   cards.push(card); const b = document.createElement('button'); b.type = 'button'; b.className = 'card'; b.id = 'card-' + cards.length; b.card = card; b.setAttribute('aria-label', `Play ${card.title}`); b.style.setProperty('--r', [-1.6, 1.1, 0.7, -1.2, 1.7, -0.6][cards.length % 6] + 'deg'); b.append(card.canvas); $('cards').append(b);
   let from = null, ghost = null, moved = false;
-  b.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; from = { x: e.clientX, y: e.clientY }; moved = false; });
+  b.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; from = { x: e.clientX, y: e.clientY }; moved = false; b.setPointerCapture(e.pointerId); });
   b.addEventListener('pointermove', e => {
-    if (!from) return; const dx = e.clientX - from.x, dy = e.clientY - from.y;
-    if (!ghost && Math.hypot(dx, dy) > 8) { const r = b.getBoundingClientRect(); ghost = b.cloneNode(false); ghost.removeAttribute('id'); const c = document.createElement('canvas'); c.width = 600; c.height = 384; c.getContext('2d').drawImage(card.canvas, 0, 0, 600, 384); ghost.append(c); ghost.classList.add('fly'); ghost.style.cssText += `left:${r.left}px;top:${r.top}px;width:${r.width}px;`; document.body.append(ghost); b.setPointerCapture(e.pointerId); b.style.opacity = 0.25; moved = true; }
+    if (!from) return; if (!e.buttons) return end(e); const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    if (!ghost && Math.hypot(dx, dy) > 8) { const r = b.getBoundingClientRect(); ghost = b.cloneNode(false); ghost.removeAttribute('id'); const c = document.createElement('canvas'); c.width = 600; c.height = 384; c.getContext('2d').drawImage(card.canvas, 0, 0, 600, 384); ghost.append(c); ghost.classList.add('fly'); ghost.style.cssText += `left:${r.left}px;top:${r.top}px;width:${r.width}px;`; document.body.append(ghost); b.style.opacity = 0.25; moved = true; }
     if (ghost) ghost.style.translate = `${dx}px ${dy}px`;
   });
-  const end = e => { if (ghost) { const r = $('console').getBoundingClientRect(); if (e.type === 'pointerup' && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top - 40 && e.clientY < r.bottom) insert(card); ghost.remove(); ghost = null; b.style.opacity = ''; } from = null; };
+  const end = e => {     // also when the button came up somewhere we couldn't see
+    if (ghost) { const r = $('console').getBoundingClientRect(); if (e.type === 'pointerup' && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top - 40 && e.clientY < r.bottom) insert(card); ghost.remove(); ghost = null; b.style.opacity = ''; } from = null; };
   b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
   b.addEventListener('click', () => { if (moved) { moved = false; return; } toss(b, card); });
 }
@@ -127,10 +129,10 @@ function toss(b, card) {
 
 // ---------------------------------------------------------------- reading paper
 async function startScan() {
-  speaker.wake(); if (camera.on) { stopScan(); mode = 'idle'; return; }
+  speaker.wake(); if (mode === 'scan') { stopScan(); mode = 'idle'; say(''); return; }
   if (game) eject(); mode = 'scan'; say('Hold a card up to the camera. Fill the frame with the square.'); $('scan').textContent = 'Stop the camera';
   if (innerWidth <= 780) $('console').scrollIntoView({ behavior: 'smooth' });
-  try { await camera.start(); } catch (e) { stopScan(); mode = 'idle'; say(e.name === 'NotFoundError' ? 'No camera here. Take a photo of the card and open that instead.' : 'The camera isn’t available here. Take a photo of the card and open that instead.'); }
+  try { await camera.start(); } catch (e) { if (e.name === 'TooLate') return; stopScan(); mode = 'idle'; say(e.name === 'NotFoundError' ? 'No camera here. Take a photo of the card and open that instead.' : 'The camera isn’t available here. Take a photo of the card and open that instead.'); }
 }
 function stopScan() { camera.stop(); $('scan').textContent = 'Scan a card'; }
 $('scan').onclick = startScan;
@@ -145,7 +147,7 @@ addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])][0
 // ---------------------------------------------------------------- saving
 let saver = null; if (framed) { $('print').hidden = $('keep').hidden = true; window.claude?.use?.('downloads').then(d => { saver = d; $('print').hidden = $('keep').hidden = !d; $('print').textContent = 'Save cards to print'; }).catch(() => {}); }
 function save(canvas, filename) { return new Promise(r => canvas.toBlob(async blob => { if (saver) { try { await saver.save({ filename, data: blob }); r(true); } catch { r(false); } return; } const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); r(true); }, 'image/png')); }
-$('print').onclick = async () => { say('Laying out the page…'); const ok = await save(sheet(cards.map(c => c.canvas)), 'paper-arcade-cards.png'); say(ok ? 'Saved. Print it at full size on thick paper and cut along the dashes.' : 'Not saved.'); };
+$('print').onclick = async () => { say('Laying out the page…'); const all = cards.map(c => c.canvas), pages = Math.ceil(all.length / 8); let ok = true; for (let i = 0; i < pages && ok; i++) ok = await save(sheet(all.slice(i * 8, i * 8 + 8)), `paper-arcade-cards${i ? '-' + (i + 1) : ''}.png`); say(ok ? `Saved${pages > 1 ? ` ${pages} pages` : ''}. Print ${pages > 1 ? 'them' : 'it'} at full size on thick paper and cut along the dashes.` : 'Not saved.'); };
 
 // ---------------------------------------------------------------- writing
 const INKS = [['#2b3fd6', '#ff8a2b'], ['#ff3f6e', '#35b8d0'], ['#00838a', '#ffd93b'], ['#a455e0', '#a6e05a'], ['#14122b', '#ff48b0'], ['#e5322d', '#ffb8a0']];
@@ -201,9 +203,9 @@ $('write').onclick = () => bench($('bench').hidden); $('done').onclick = () => b
 
 // ---------------------------------------------------------------- hands
 const MAP = { ArrowLeft: 1, a: 1, ArrowRight: 2, d: 2, ArrowUp: 4, w: 4, ArrowDown: 8, s: 8, ' ': 16, z: 16, x: 16, Enter: 16 };
-const inField = e => /^(TEXTAREA|INPUT)$/.test(e.target.tagName) || (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'));
+const inField = e => /^(TEXTAREA|INPUT|SUMMARY)$/.test(e.target.tagName) || (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'));
 const press = (bit, on) => { keys = on ? keys | bit : keys & ~bit; document.querySelectorAll('[data-key]').forEach(b => b.classList.toggle('on', !!(keys & +b.dataset.key))); };
-addEventListener('keydown', e => { if (inField(e) || e.ctrlKey || e.metaKey) return; const b = MAP[e.key] || MAP[e.key.toLowerCase()]; if (b) { e.preventDefault(); speaker.wake(); press(b, true); } else if (e.key === 'p' && mode === 'play') { paused = !paused; say(paused ? 'Paused. Press P to carry on.' : ''); } else if (e.key === 'Escape' && mode !== 'idle') eject(); });
+addEventListener('keydown', e => { if (inField(e) || e.ctrlKey || e.metaKey) return; const b = MAP[e.key] || MAP[e.key.toLowerCase()]; if (b && game) { e.preventDefault(); speaker.wake(); press(b, true); } else if (e.key === 'p' && mode === 'play') { paused = !paused; say(paused ? 'Paused. Press P to carry on.' : ''); } else if (e.key === 'Escape' && mode !== 'idle') eject(); });
 addEventListener('keyup', e => { const b = MAP[e.key] || MAP[e.key.toLowerCase()]; if (b) press(b, false); });
 addEventListener('blur', () => { keys = 0; press(0, false); });
 // thumbs may slide from one direction to another without lifting
@@ -212,7 +214,7 @@ $('pads').addEventListener('pointerdown', e => { const b = e.target.closest('[da
 $('pads').addEventListener('pointermove', e => { if (!touching.has(e.pointerId)) return; const b = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-key]'), was = touching.get(e.pointerId), now = b ? +b.dataset.key : was; if (now !== was) { press(was, false); press(now, true); touching.set(e.pointerId, now); } });
 const lift = e => { if (touching.has(e.pointerId)) { press(touching.get(e.pointerId), false); touching.delete(e.pointerId); } };
 $('pads').addEventListener('pointerup', lift); $('pads').addEventListener('pointercancel', lift);
-$('mute').onclick = () => { speaker.on = !speaker.on; $('mute').textContent = speaker.on ? 'Sound on' : 'Sound off'; $('mute').setAttribute('aria-pressed', !speaker.on); };
+$('mute').onclick = e => { back(e); speaker.on = !speaker.on; $('mute').textContent = speaker.on ? 'Sound on' : 'Sound off'; $('mute').setAttribute('aria-pressed', !speaker.on); };
 
 // ---------------------------------------------------------------- open the box
 requestAnimationFrame(loop);

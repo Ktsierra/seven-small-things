@@ -5,7 +5,7 @@
 ![Scanning a card with a webcam, playing it, then writing a new one](docs/demo.gif)
 
 The square on each card isn't a link to a game. It *is* the game: code, graphics, sound and
-rules, in 441 to 873 bytes. Print a card, hold it up to the camera, and it runs. No download, no
+rules, in 441 to 884 bytes. Print a card, hold it up to the camera, and it runs. No download, no
 server, and it will still work when every website you know is gone.
 
 There are eight cards in the box: a snake, a night-time racer, a moon lander, a shooter, a tower
@@ -91,13 +91,18 @@ every two bytes as three characters of base 43 lands almost exactly on that (43Â
 
 **A card is a program from a stranger.** So nothing on it is ever run as JavaScript. The machine
 has its own memory and screen, no way to reach anything else, and a budget per frame, so an endless
-loop shows a message instead of freezing the page. The tests feed it 400 damaged and random cards.
+loop shows a message instead of freezing the page. Drawing is charged by how much it draws. The tests feed it 400 damaged and random cards.
 
 **Does it scan?** The tests print every card and read it back. While building it, I also
 "photographed" them with rotation, perspective, blur, noise and uneven light, and fed a video of a
 wobbling card through a fake webcam. It was read in about a second.
 
+**Small numbers.** Fractions take three bytes in steps of 1/256, so for a while `0.0009` quietly became
+0 and the bugs in Swarm never fired a shot. Now a number that would lose more than 0.2% of itself is
+written as a division, like 9 / 10000, picking whichever pair takes the fewest bytes.
+
 **Are they any good?** Simple bots play each game to check the difficulty. They found that you
-could sit on a ledge in the well forever, which is why there are now spikes.
+could sit on a ledge in the well forever, which is why there are now spikes. The bots react 130 to 230 ms
+late, like people do.
 
 MIT licensed. jsQR is Apache 2.0 (see `vendor/jsQR-LICENSE`).

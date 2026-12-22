@@ -1,8 +1,18 @@
 // Finds a card in a camera picture or a photo.
-let worker = null, seq = 0; const waiting = new Map();
-export function decode(img) {
-  if (!worker) { worker = new Worker(new URL('./decoder.js', import.meta.url)); worker.onmessage = e => { waiting.get(e.data.id)?.(e.data); waiting.delete(e.data.id); }; worker.onerror = () => { for (const f of waiting.values()) f({ text: null }); waiting.clear(); }; }
-  return new Promise(r => { const id = ++seq; waiting.set(id, r); worker.postMessage({ id, data: img.data.buffer, w: img.width, h: img.height }, [img.data.buffer]); });
+let worker = null, proven = false, seq = 0; const waiting = new Map();
+function hire() {
+  try {
+    worker = new Worker(new URL('./decoder.js', import.meta.url));
+    worker.onmessage = e => { proven = true; waiting.get(e.data.id)?.(e.data); waiting.delete(e.data.id); };
+    worker.onerror = () => { worker = false; for (const f of waiting.values()) f(null); waiting.clear(); };
+  } catch { worker = false; }          // some places that embed a page don't allow workers
+}
+const ask = img => new Promise(r => { const id = ++seq; waiting.set(id, r); const data = proven ? img.data.buffer : img.data.slice().buffer; worker.postMessage({ id, data, w: img.width, h: img.height }, [data]); });
+let lib = null; const here = () => (lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/jsQR.js', import.meta.url); s.onload = () => ok(window.jsQR); s.onerror = no; document.head.append(s); }));
+export async function decode(img) {
+  if (worker === null) hire();
+  if (worker) { const r = await ask(img); if (r) return r; }
+  const r = (await here())(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' }); return { text: r ? r.data : null };
 }
 
 const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
@@ -15,15 +25,21 @@ export async function fromPhoto(file) {
 }
 
 export class Camera {
-  constructor() { this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true; }
+  constructor() { this.turnstile = 0; this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true; }
   async start() {
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('none'), { name: 'NotFoundError' });
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } } });
+    // the permission question can stay open for as long as people like. If they moved on in
+    // the meantime, let go of the camera again and don't touch whatever they're doing now
+    const me = ++this.turnstile, late = () => Object.assign(new Error('too late'), { name: 'TooLate' });
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } } }); } catch (e) { throw me === this.turnstile ? e : late(); }
+    if (me !== this.turnstile) { stream.getTracks().forEach(t => t.stop()); throw late(); }
+    this.stream = stream;
     this.mirror = this.stream.getVideoTracks()[0].getSettings().facingMode !== 'environment';
-    this.video.srcObject = this.stream; await this.video.play(); this.busy = false;
+    this.video.srcObject = stream; this.busy = false;
+    try { await this.video.play(); } catch (e) { throw me === this.turnstile ? e : late(); }
   }
   get on() { return !!this.stream; }
-  stop() { this.stream?.getTracks().forEach(t => t.stop()); this.stream = null; this.video.srcObject = null; }
+  stop() { this.turnstile++; this.stream?.getTracks().forEach(t => t.stop()); this.stream = null; this.video.srcObject = null; }
   /** Looks at the current picture. Alternates between the middle and the whole view. */
   async look() {
     const v = this.video; if (this.busy || !v.videoWidth) return null; this.busy = true;
