@@ -104,7 +104,12 @@ pad.addEventListener('pointerup', lift); pad.addEventListener('pointercancel', l
 
 $('undo').onclick = () => { if (history.length) { drawing = history.pop(); paint(); } };
 const HINT = $('hint').textContent;
-function clean() { remember(); drawing = blank(); choose('frame'); $('hint').textContent = HINT; if (location.hash) try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} }
+function duel() { // what the dare looks like on the bench
+  const b = $('duel'); b.hidden = !sent && !rival; b.textContent = rival ? 'Forget their bicycle' : 'Draw my own and race it';
+  $('hint').textContent = rival ? 'Theirs will ride along as a ghost. Draw something better.' : sent ? 'Someone sent you this bicycle. Ride it, or fix it first.' : HINT;
+}
+$('duel').onclick = () => { if (rival) { rival = null; sent = null; duel(); return; } rival = structuredClone(sent); clean(); paint(); };
+function clean() { sent = null; remember(); drawing = blank(); choose('frame'); duel(); if (location.hash) try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} }
 $('clear').onclick = () => { clean(); paint(); };
 addEventListener('keydown', e => { if (document.body.dataset.view === 'draw' && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } });
 for (const [id, s] of Object.entries(SAMPLES)) {
@@ -115,6 +120,7 @@ for (const [id, s] of Object.entries(SAMPLES)) {
 
 // ---------------------------------------------------------------- riding
 const scene = new Scene($('stage'));
+let sent = null, rival = null, ghost = null;     // a bicycle from a link, the one we've been dared to beat, and its ride
 let ride = null, raf = 0, last = 0, bank = 0, photo = null, slow = 1;
 
 const CALLS = { snap: 'Snap', bend: 'Creak', 'straight-on': 'It won’t turn', 'chain-off': 'Chain’s off', turned: 'It turns', finish: 'Arrivo!' };
@@ -135,6 +141,7 @@ function begin() {
   };
   $('skip').disabled = false; $('skip').textContent = 'Skip to the paper';
   photo = null; shootAt = 0; slow = 1; bank = 0; last = 0; endAt = 0;
+  ghost = rival ? new Ride(unpack(pack(rival))) : null; scene.ghost = ghost && { ride: ghost, limbs: null }; $('theirs').hidden = !ghost;
   view('ride'); scene.resize(); scene.begin(ride);
   $('call').classList.remove('show');
   raf = requestAnimationFrame(loop);
@@ -158,10 +165,10 @@ function loop(t) {
   const real = Math.min(0.05, last ? (t - last) / 1000 : DT); last = t;
   slow += ((ride.fallen && ride.time - ride.fallen > 0.35) || !ride.fallen ? 1 - slow : 0) * Math.min(1, real * 4);
   bank += real * slow;
-  while (bank >= DT) { if (!ride.over) ride.step(); bank -= DT; if (shootAt && ride.time >= shootAt && !photo) shoot(); }
+  while (bank >= DT) { if (ghost && !ghost.over) ghost.step(); if (!ride.over) ride.step(); bank -= DT; if (shootAt && ride.time >= shootAt && !photo) shoot(); }
   scene.follow(real); scene.draw(real * slow);
   const res = ride.result;
-  $('dist').value = Math.floor(res.metres);
+  $('dist').value = Math.floor(res.metres); if (ghost) $('theirs').textContent = `Theirs: ${Math.floor(ghost.result.metres)} metres`;
   const speed = Math.hypot(ride.hip.vx, ride.hip.vy), m = res.metres;
   const loud = m < 14 || (m > 60 && m < 82) || m > 116 ? 1 : 0.35;
   sound.ride(ride.over ? 0 : speed, ride.fallen ? 0.9 : loud * Math.min(1, speed / 300 + 0.2));
@@ -185,7 +192,7 @@ $('skip').onclick = () => {
   const mine = ride; cancelAnimationFrame(raf); sound.quiet(); $('skip').disabled = true; $('skip').textContent = 'Going to press…';
   const slice = () => {
     if (ride !== mine) return;
-    for (const end = performance.now() + 12; !ride.over && performance.now() < end;) { ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); }
+    for (const end = performance.now() + 12; !ride.over && performance.now() < end;) { if (ghost && !ghost.over) ghost.step(); ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); }
     $('dist').value = Math.floor(ride.result.metres); mini();
     if (ride.over) finish(); else setTimeout(slice);
   };
@@ -194,15 +201,22 @@ $('skip').onclick = () => {
 
 // ---------------------------------------------------------------- the paper
 let result = null;
+// if theirs is still going, let it get where it's getting to
+const settled = () => new Promise(ok => { const g = ghost, slice = () => { if (!g || g !== ghost) return ok(); for (const end = performance.now() + 12; !g.over && performance.now() < end;) g.step(); g.over ? ok() : setTimeout(slice); }; slice(); });
+function compared() {
+  const a = ride.result, b = ghost.result, d = Math.floor(a.metres) - Math.floor(b.metres), m = n => `${n} metre${n === 1 ? '' : 's'}`;
+  if (d) return d > 0 ? `Yours got ${m(d)} further than theirs. Send it back to them.` : `Theirs got ${m(-d)} further. One more tube might do it.`;
+  if (!a.won) return 'Exactly as far as theirs. Neither of you can draw a bicycle.'; const t = b.time - a.time; return Math.abs(t) < 0.05 ? 'Both finished, side by side.' : `Both finished. ${t > 0 ? 'Yours' : 'Theirs'} was ${Math.abs(t).toFixed(1)} seconds quicker.`;
+}
 async function finish() {
-  cancelAnimationFrame(raf); sound.quiet();
+  cancelAnimationFrame(raf); sound.quiet(); const mine = ride; if (ghost && !ghost.over) { await settled(); if (ride !== mine) return; }
   if (!photo) shoot();
   result = verdict(ride);
   try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 800))]); } catch {}
   drawPaper($('page'), result, drawing, photo);
   $('page').setAttribute('aria-label', `Front page. ${result.head}. ${result.metres} metres. ${result.sub}`);
   $('after-title').textContent = ride.won ? 'You can draw a bicycle' : result.score === 4 ? 'So close' : 'Hold the front page';
-  $('after-note').textContent = ride.won ? 'Frame it. Or make it stranger and see if it still rides.' : 'Your drawing is still on the bench. One more tube might do it.';
+  $('after-note').textContent = ghost ? compared() : ride.won ? 'Frame it. Or make it stranger and see if it still rides.' : 'Your drawing is still on the bench. One more tube might do it.';
   $('toast').textContent = '';
   view('paper'); $('paper').scrollTop = 0;
 }
@@ -235,10 +249,10 @@ new ResizeObserver(() => { if (!live && document.body.dataset.view === 'draw') p
 function opened() {
   const d = unpack(location.hash); if (!d) return;
   cancelAnimationFrame(raf); sound.quiet(); ride = null; live = null; if (history.length) remember();
-  drawing = d; $('hint').textContent = 'Someone sent you this bicycle. Ride it, or fix it first.'; view('draw');
+  drawing = d; sent = structuredClone(d); rival = null; duel(); view('draw');
 }
 addEventListener('hashchange', opened);
 document.addEventListener('visibilitychange', () => sound.hide(document.hidden));
 icons(); paint(); opened();
 document.fonts?.ready.then(() => paint());
-window.unrideable = { get ride() { return ride; }, set(d) { drawing = structuredClone(d); paint(); }, begin };
+window.unrideable = { get ride() { return ride; }, get ghost() { return ghost; }, set(d) { drawing = structuredClone(d); paint(); }, begin };

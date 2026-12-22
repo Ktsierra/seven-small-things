@@ -62,6 +62,10 @@ a while to get right:
 test moves every point of a proper bike by up to 12 units each way (the wheels are 164 across) and
 rides 30 of them. At least 24 have to finish, and none may stop before halfway.
 
+**Race your friends.** Open somebody's link, press *Draw my own and race it*, and their bicycle rides along
+as a ghost. The physics always gives the same ride for the same drawing, so what you race is exactly what
+they rode.
+
 Bicycles are shared as links. The whole drawing fits in about 80 characters after the `#`.
 You always ride the packed version, so whoever opens your link gets exactly your ride.
 

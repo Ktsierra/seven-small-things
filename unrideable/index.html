@@ -20,6 +20,7 @@
   <header>
     <h1>Draw a bicycle from memory</h1>
     <p id="hint">The wheels are a gift. Add everything else, then ride it.</p>
+    <button id="duel" type="button" hidden></button>
   </header>
   <div id="bench">
     <div id="tools" role="toolbar" aria-label="Bicycle parts"></div>
@@ -38,6 +39,7 @@
 <section id="ride" aria-label="The ride">
   <canvas id="stage"></canvas>
   <div id="hud"><output id="dist">0</output><span>metres</span></div>
+  <p id="theirs" hidden></p>
   <canvas id="profile" aria-hidden="true"></canvas>
   <p id="call" role="status"></p>
   <button id="skip" type="button">Skip to the paper</button>

@@ -62,6 +62,7 @@ export class Scene {
     this.crowd();
     this.furniture();
     this.road();
+    if (this.ghost) this.haunt(dt);
     this.bike(dt);
     this.debris(dt);
   }
@@ -197,6 +198,15 @@ export class Scene {
   }
 
   // ------------------------------------------------------------------ bicycle
+  /** The other rider. Painted on a sheet of its own first, or every tube would show through the next. */
+  haunt(dt) {
+    const { g, cv, d, ghost, ride, limbs } = this, s = (this.veil ||= document.createElement('canvas')); if (s.width !== cv.width || s.height !== cv.height) { s.width = cv.width; s.height = cv.height; }
+    const v = s.getContext('2d'); v.setTransform(1, 0, 0, 1, 0, 0); v.clearRect(0, 0, s.width, s.height); v.setTransform(g.getTransform());
+    this.g = v; this.ride = ghost.ride; this.limbs = ghost.limbs; this.bike(dt); ghost.limbs = this.limbs; this.g = g; this.ride = ride; this.limbs = limbs;
+    v.setTransform(1, 0, 0, 1, 0, 0); v.globalCompositeOperation = 'source-atop'; v.fillStyle = '#fffdfb8c'; v.fillRect(0, 0, s.width, s.height); v.globalCompositeOperation = 'source-over';
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.72; g.drawImage(s, 0, 0); g.restore();
+    const { head } = ghost.ride; g.fillStyle = C.white; g.textAlign = 'center'; g.font = '900 30px "Sofia Sans Extra Condensed", sans-serif'; g.fillText('Theirs', head.x, head.y - 34); void d;
+  }
   bike(dt) {
     const { g, ride } = this;
     drawBike(g, ride);
