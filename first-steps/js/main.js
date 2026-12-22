@@ -63,7 +63,7 @@ function start(genes = null) {
   if (rival && !genes) setWorld(rival.world);        // same ground for both
   // go through the packed form, so what we train is exactly what a link will contain
   const d = unpack(pack({ strokes, eyes: eyes.length ? eyes : guessEyes(), world })); body = buildBody(d.strokes);
-  if (!body) { $('hint').textContent = 'That’s too small to have muscles. Draw it bigger.'; return; } hint(); race = null;
+  if (!body) { $('hint').textContent = 'That’s too small to have muscles. Draw it bigger.'; return; } hint(); if (race) endRace();
   shared = d; picture = colourIn(d.strokes, body); actor = new Actor(body, picture, d.eyes); ghost = new Actor(body, picture, d.eyes); view('walk'); fit(); hire(); total = 0; first = null; taught = !!genes; train(genes, taught ? 'taught' : '');
 }
 let shared = null, total = 0, taught = false;     // tries on every kind of ground, and whether somebody else drew it
@@ -81,7 +81,7 @@ $('race').onclick = () => {
 };
 function running() { // the race so far, once a frame
   const r = race, mine = now.start === null ? 0 : (now.at - now.start) / METRE, them = r.start === null ? 0 : (r.foe.at - r.start) / METRE, left = LIFE - now.t;
-  if (!r.over && left <= 0) { r.over = now.t; const d = mine - them; r.text = Math.abs(d) < 0.05 ? 'A dead heat!' : d > 0 ? `You win by ${d.toFixed(1)} metres!` : `They win by ${(-d).toFixed(1)} metres. Let it practise and try again.`; r.mine = mine; $('say').textContent = r.text; label(); }
+  if (!r.over && left <= 0) { r.over = now.t; const d = mine - them; r.text = Math.abs(d) < 0.05 ? 'A dead heat!' : d > 0 ? `You win by ${d.toFixed(1)} metres!` : `They win by ${(-d).toFixed(1)} metres. ${learner ? 'Let it practise and try again.' : 'It can’t get any faster, so draw something else.'}`; r.mine = mine; $('say').textContent = r.text; label(); }
   if (!r.over) $('say').textContent = now.start === null ? 'Ready…' : `They’re at ${them.toFixed(1)} metres. ${Math.ceil(left)} second${Math.ceil(left) === 1 ? '' : 's'} left.`; else if (now.t > r.over + 5) { endRace(); play(champ); }
   return r.over ? r.mine : mine;
 }
@@ -151,6 +151,7 @@ function step(v) { if (!ac || !body || document.hidden) return; const t = ac.cur
 // ---------------------------------------------------------------- begin
 function fit() { const p = $('panel').getBoundingClientRect(); stage.resize(p.height + (innerWidth <= 760 ? 34 : 40)); chart(); }
 addEventListener('resize', () => { if (document.body.dataset.view === 'walk') fit(); else paint(); }); new ResizeObserver(() => { if (!live && document.body.dataset.view === 'draw') paint(); }).observe($('easel'));
+new ResizeObserver(() => { if (document.body.dataset.view === 'walk') fit(); }).observe($('panel'));      // the buttons can need another row
 $('wake').onclick = () => start(); setWorld('grass'); settle(); requestAnimationFrame(loop);
 const opened = () => { const l = unpack(location.hash); if (!l || !buildBody(l.strokes)) return; if (strokes.length) keep(); rival = null; given = l.genes; strokes = l.strokes; eyes = l.eyes; setWorld(l.world); settle(); start(l.genes); };
 opened(); addEventListener('hashchange', opened);
