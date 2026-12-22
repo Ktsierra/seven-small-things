@@ -130,13 +130,14 @@ async function hand(blob, filename) {
   if (saver) { try { await saver.save({ filename, data: blob }); toast('Saved.'); } catch { toast('Not saved.'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Saved as ' + filename);
 }
+let filming = false;
 $('film').onclick = async () => {
-  if (film) return film.cancel(); if (!words(name).length) return toast('It needs a name first.');
-  await document.fonts.ready; if (tuneT) $('tune').click(); const lock = on => { input.disabled = on; for (const b of document.querySelectorAll('#tools button')) if (b.id !== 'film') b.disabled = on; canvas.style.objectFit = on ? 'contain' : ''; canvas.style.objectPosition = on && wide() ? '100% 50%' : ''; };
-  lock(true); stir(1.1);
-  try { film = new Film(globe, input.value.trim(), getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#fff1d8', name); toast('Filming. Keep this page in front, and listen.'); const v = await film.done; film = null; lock(false); fit(); await hand(v, `${slug(name)}.${v.type.includes('mp4') ? 'mp4' : 'webm'}`); }
-  catch (e) { film = null; lock(false); fit(); toast(e.message === 'cancelled' ? 'Stopped filming.' : 'This browser couldn’t film it. Save a picture instead.'); }
-  $('film').textContent = 'Save a video';
+  if (film) return film.cancel(); if (filming) return; if (!words(name).length) return toast('It needs a name first.');
+  const b = $('film'), lock = on => { input.disabled = on; for (const x of document.querySelectorAll('#tools button')) if (x !== b) x.disabled = on; canvas.style.objectFit = on ? 'contain' : ''; canvas.style.objectPosition = on && wide() ? '100% 50%' : ''; };
+  filming = true; if (tuneT) $('tune').click(); lock(true); b.textContent = 'Setting up…'; await document.fonts.ready; stir(1.1); let v = null;
+  try { film = new Film(globe, input.value.trim(), getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#fff1d8', name); toast('Filming. Keep this page in front, and listen.'); v = await film.done; }
+  catch (e) { stop(); toast(e.message === 'cancelled' ? 'Stopped filming.' : 'This browser couldn’t film it. Save a picture instead.'); }
+  film = null; lock(false); fit(); b.textContent = 'Save a video'; b.disabled = true; if (v) await hand(v, `${slug(name)}.${v.type.includes('mp4') ? 'mp4' : 'webm'}`); b.disabled = false; filming = false;
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) film?.cancel(); });
 function fetchData(url) { const [h, b] = url.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Blob([u], { type: h.match(/:(.*?);/)[1] }); }
