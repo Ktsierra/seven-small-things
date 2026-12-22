@@ -321,6 +321,7 @@ name = "topfeeder"
 version = "1.0.0"
 dependencies = [
  "crossterm",
+ "libc",
  "signal-hook",
  "sysinfo",
  "unicode-width",

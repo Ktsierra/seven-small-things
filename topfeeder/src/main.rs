@@ -77,7 +77,7 @@ fn main() {
     if let Err(e) = run(source, &o) { fail(&format!("terminal trouble: {e}")); }
 }
 
-fn fail(m: &str) -> ! { eprintln!("topfeeder: {m}"); std::process::exit(2) }
+fn fail(m: &str) -> ! { let _ = writeln!(io::stderr(), "topfeeder: {m}"); std::process::exit(2) }
 
 fn supports_truecolor() -> bool {
     let v = |k: &str| std::env::var(k).unwrap_or_default();
@@ -111,11 +111,22 @@ impl Screen {
 }
 impl Drop for Screen { fn drop(&mut self) { Screen::close(); } }
 
-/// Being told to stop shouldn't leave the terminal in a mess.
+/// Being told to stop shouldn't leave the terminal in a mess. And if the terminal has stalled or
+/// vanished, the main loop never comes round to look, so something else has to keep an eye on it.
 fn stop_signals() -> io::Result<Arc<AtomicBool>> {
     let flag = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
-    for s in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT, signal_hook::consts::SIGHUP] { signal_hook::flag::register(s, flag.clone())?; }
+    {
+        for s in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT, signal_hook::consts::SIGHUP] { signal_hook::flag::register(s, flag.clone())?; }
+        let told = flag.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(1500));
+            if told.load(Ordering::Relaxed) { std::thread::sleep(Duration::from_secs(1)); std::process::exit(1); }
+            // a terminal can go away without anybody telling us, for instance when a program that made it crashes
+            let mut p = libc::pollfd { fd: 1, events: 0, revents: 0 };
+            if unsafe { libc::poll(&mut p, 1, 0) } > 0 && p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 { std::process::exit(1); }
+        });
+    }
     Ok(flag)
 }
 
