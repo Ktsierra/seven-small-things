@@ -12,7 +12,7 @@ try { globe = new Globe(canvas); } catch (e) {
 }
 
 const title = s => s.split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
-const linked = () => { let h = location.hash.slice(1, 200); try { h = decodeURIComponent(h); } catch {} return title(slug(h)).slice(0, input.maxLength); };
+const linked = () => { let h = location.hash.slice(1, 200); try { h = decodeURIComponent(h); } catch {} return title(slug(h)); };        // spelled out, a name can be longer than what was typed
 const fromLink = linked();
 let name = fromLink || 'Ana';
 input.value = name;

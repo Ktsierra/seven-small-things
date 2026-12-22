@@ -15,7 +15,7 @@ test('buildings are sound: closed, right way round, about six units tall', () =>
     assert.ok(area(g.outline) > 4, c + ' has walls');
     assert.ok(g.height >= 5.9 && g.height <= 6.6, c + ' height ' + g.height);
     assert.ok(Math.min(...g.outline.map(p => p[0])) >= -0.01, c + ' starts at x=0');
-    for (const h of g.holes) for (const [x, y] of h) assert.ok(inside(x, y, g.outline) || true);
+    for (const h of g.holes) for (const [x, y] of h) assert.ok(inside(x, y, g.outline), c + ' has a hole outside its walls');
     for (const [x, y] of g.windows) assert.ok(inside(x, y, g.outline), c + ' window is in a wall');
     assert.ok(g.drifts.length, c + ' has somewhere for snow to land');
     assert.ok(g.windows.length + g.holes.length > 0, c + ' has a light on');
@@ -37,7 +37,7 @@ test('no letter is left behind', () => {
   assert.deepEqual(words('Đức Sœur Þóra Işıl'), ['DUC', 'SOEUR', 'THORA', 'ISIL']);
   assert.deepEqual(words('Наталья Щербакова'), ['NATALYA', 'SHCHERBAKOVA']);
   assert.deepEqual(words('Ελένη Γιώργος'), ['ELENI', 'GIORGOS']);
-  assert.deepEqual(words('さくら'), []);
+  assert.deepEqual(words('さくら'), []); assert.deepEqual(words('Ａｎａ ２'), ['ANA', '2']);
   for (const t of ['a b c d e f g h i j', 'Bartholomewsson-Featherstonehaugh', 'Happy birthday to you dear Grandma', 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW']) {
     const r = rows(t); assert.ok(r.length <= 4); assert.equal(r.join('').replaceAll(' ', ''), words(t).join(''));
     const l = layout(t); assert.equal(l.population, words(t).join('').length);

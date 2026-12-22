@@ -128,7 +128,7 @@ const SPELL = Object.fromEntries(('ß SS Ø O Ł L Æ AE Œ OE Đ D Ð D Þ TH �
 
 /** "José-María 2" -> ["JOSE", "MARIA", "2"]. Nothing that can be built is left out. */
 export function words(text) {
-  return [...text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()].map(c => SPELL[c] ?? c).join('').split(/[^A-Z0-9]+/).filter(Boolean);
+  return [...text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase()].map(c => SPELL[c] ?? c).join('').split(/[^A-Z0-9]+/).filter(Boolean);
 }
 export const slug = text => words(text).join('-').toLowerCase();
 
