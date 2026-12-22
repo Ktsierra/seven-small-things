@@ -26,7 +26,7 @@ test('arithmetic', () => {
 
 test('fractions of any size keep their value', () => {
   for (const v of [0.0009, 0.0004, 0.0012, 0.001, 0.012, 0.014, 0.045, 1.4, 1 / 3, 2.25, 99.9, 150.5, 1000.25, 20000.5]) for (const s of [1, -1]) { const got = value(String(s * v)); assert.ok(Math.abs(got - s * v) <= v * 0.0021, `${s * v} became ${got}`); }
-  assert.equal(value('0.5'), 0.5); assert.equal(value('0.1 * 10'), 1);
+  assert.equal(value('0.5'), 0.5); assert.equal(value('0.001'), 0.001); assert.equal(value('0.0009'), 0.0009); assert.throws(() => compile('frame { score = 0.00001 }'), /too small/); assert.equal(value('0.1 * 10'), 1);
 });
 
 test('loops, lists and functions', () => {
@@ -60,7 +60,9 @@ test('mistakes are explained in plain words, with the line', () => {
 
 test('drawing uses up time as well', () => {
   const words = 'W'.repeat(120);
-  for (const src of [`frame { for k = 0 to 9999 { text "${words}", 0, 0, white } }`, 'frame { while 1 { cls red } }', 'frame { while 1 { circ 64, 64, 200, red } }', 'frame { while 1 { rect 0, 0, 128, 128, red } }', 'frame { while 1 { line -999, -999, 999, 999, red } }']) {
+  for (const src of [`frame { for k = 0 to 9999 { text "${words}", 0, 0, white } }`, 'frame { while 1 { cls red } }', 'frame { while 1 { circ 64, 64, 200, red } }', 'frame { while 1 { rect 0, 0, 128, 128, red } }', 'frame { while 1 { line -999, -999, 999, 999, red } }',
+    // numbers that aren't numbers mustn't switch the budget off
+    ...['circ 0, 0, a - a, 1', 'rect a - a, 0, 5, 5, 1', 'line a - a, 0, 5, 5, 1', 'spr 0, a - a, 0, 1', 'num a - a, 0, 0, 1', 'cls a - a', 'beep a - a, 2', 'shake a - a', 'dot a - a, 0, 1'].map(c => `var a = 200 frame { while 1 { a = a * a ${c} } }`)]) {
     const m = new Machine(compile(src).bytes), t = performance.now(); m.frame(0);
     assert.match(m.halted, /stuck/); assert.ok(performance.now() - t < 120, `${src.slice(0, 40)} took ${performance.now() - t} ms`);
   }

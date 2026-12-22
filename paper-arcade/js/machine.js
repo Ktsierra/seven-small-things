@@ -58,7 +58,7 @@ export class Machine {
     const i16 = () => { const v = (c[pc] << 8) | c[pc + 1]; pc += 2; return v > 32767 ? v - 65536 : v; };
     try {
       for (;;) {
-        if (--left < 0) { this.halted = 'This game got stuck in a loop.'; return; }
+        if (!(--left >= 0)) { this.halted = 'This game got stuck in a loop.'; return; }
         const op = c[pc++];
         if (op === undefined) throw new Error('This card is damaged.');
         if (op >= 128) { S.push(op - 128); continue; }
@@ -124,9 +124,9 @@ export class Machine {
           case OP.COS: S.push(Math.cos(pop() * Math.PI / 180)); break;
           case OP.SGN: S.push(Math.sign(pop())); break;
           case OP.CLS: this.screen.fill(pop() & 15); left -= 100; break;
-          case OP.RECT: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); left -= 20 + this.rect(a, b, d, e, f) / 32; break;
-          case OP.CIRC: e = pop(); d = pop(); b = pop(); a = pop(); this.circ(a, b, d, e); left -= 30 + Math.min(200, Math.abs(d)) * 10; break;
-          case OP.LINE: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); left -= 20 + this.line(a, b, d, e, f); break;
+          case OP.RECT: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); left -= 20 + (this.rect(a, b, d, e, f) / 32 || 0); break;
+          case OP.CIRC: e = pop(); d = pop(); b = pop(); a = pop(); this.circ(a, b, d, e); left -= 30 + (Math.min(200, Math.abs(d)) * 10 || 0); break;
+          case OP.LINE: f = pop(); e = pop(); d = pop(); b = pop(); a = pop(); left -= 20 + (this.line(a, b, d, e, f) || 0); break;
           case OP.DOT: d = pop(); b = pop(); a = pop(); this.dot(Math.floor(a), Math.floor(b), d); break;
           case OP.SPR: e = pop(); d = pop(); b = pop(); a = pop(); this.sprite(a, b, d, e); left -= 40; break;
           case OP.TEXT: { const n = c[pc++], s = String.fromCharCode(...c.subarray(pc, pc + n)); pc += n; d = pop(); b = pop(); a = pop(); this.print(s, a, b, d); left -= 10 + n * 12; break; }

@@ -171,12 +171,14 @@ export function compile(src) {
     // When that's too coarse, or no shorter, write it as one whole number over another
     const f = Math.round(v * 256), fine = f >= -32768 && f <= 32767 && Math.abs(f / 256 - v) <= Math.abs(v) * 0.002, r = ratio(v);
     if (fine && (f / 256 === v || !r || r.size > 3)) return emit(OP.PUSHF, (f >> 8) & 255, f & 255);
-    if (!r) return number(Math.round(v));
+    if (!r) { if (Math.abs(v) < 1 && v) throw new SlipError(`${v} is too small. The smallest fraction is about 0.00004.`); return number(Math.round(v)); }
     number(r.a); number(r.b); emit(OP.DIV);
   }
   const bytesFor = n => (n >= 0 && n < 128 ? 1 : Math.abs(n) < 256 ? 2 : 3);
   function ratio(v) {
     let best = null;
+    // what people write is a decimal, so its own tenths, hundredths and so on come first
+    for (const b of [10, 100, 1000, 10000]) { const a = Math.round(v * b); if (a && Math.abs(a) < 32768 && Math.abs(a / b - v) < 1e-9) { best = { a, b, size: bytesFor(a) + bytesFor(b) + 1, off: 0 }; break; } }
     for (let b = 2; b < 32768; b++) { const a = Math.round(v * b); if (!a || Math.abs(a) > 32767 || Math.abs(a / b - v) > Math.abs(v) * 0.002) continue; const size = bytesFor(a) + bytesFor(b) + 1, off = Math.abs(a / b - v); if (!best || size < best.size || (size === best.size && off < best.off - 1e-12)) best = { a, b, size, off }; if (b > 255 && best.size <= 5) break; }
     return best;
   }

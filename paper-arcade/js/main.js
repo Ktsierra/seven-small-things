@@ -225,7 +225,7 @@ requestAnimationFrame(loop);
 })();
 addEventListener('hashchange', () => { if (location.hash.length > 8) found(location.href); });
 // on a website of its own it can be installed, and keeps working with no connection
-if (!framed && 'serviceWorker' in navigator && isSecureContext) {
+if (!framed && 'serviceWorker' in navigator && location.protocol === 'https:') {      // not on localhost, where files change under you
   for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icons/180.png']]) document.head.append(Object.assign(document.createElement('link'), { rel, href }));
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
     // the typefaces arrived before the worker did, so pass them by it once
