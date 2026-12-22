@@ -16,7 +16,7 @@ It's a real, working `top`. The fish are your actual processes.
 | Specks | Processes under 5 MB |
 | Skeletons | Zombies |
 
-Some animals are special. Shells are shells. Python is an eel. Anything Rust is a crab.
+Some animals are special. Shells are shells. Python is an eel. `cargo`, `rustc` and friends are crabs.
 Docker is a whale, Node is a jellyfish that looks small and takes up a lot of water, and
 `init` is a very old turtle.
 
@@ -79,8 +79,12 @@ No TUI framework, just [sysinfo](https://crates.io/crates/sysinfo) for the proce
   the main loop acts on it. That's also what makes it testable: one test sends the shark after
   five different animals and checks none of them can outrun it.
 
+- **Only ever the right process.** Operating systems hand out process numbers again. If your target
+  quits while the shark is on its way and a stranger gets its number, a plain `kill` hits the
+  stranger. Here a process is its number *and* its start time, checked again right before acting.
+  There's a test that forces the reuse.
 - **In the browser.** The tank knows nothing about terminals or operating systems, so the same code
-  compiles to WebAssembly (`web/`, 209 KB, no bindings generator). The page reads the finished
+  compiles to WebAssembly (`web/`, 215 KB, no bindings generator). The page reads the finished
   character cells out of memory and draws them. Rebuild it with `tools/build-web.sh`.
 
 Drawing takes about 5% of one core at 24 frames per second.

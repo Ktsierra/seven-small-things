@@ -6,6 +6,7 @@
 //!     a b     and is shown as whichever of ▀ ▌ ▚ ▘ ▝ ▖ ▗ and two colours
 //!     c d     comes closest.
 use std::fmt::Write;
+use unicode_width::UnicodeWidthChar;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Rgb(pub f32, pub f32, pub f32);
@@ -37,7 +38,23 @@ impl Rgb {
 #[derive(Clone, Copy, PartialEq)]
 pub struct Cell { pub ch: char, pub fg: [u8; 3], pub bg: [u8; 3], pub bold: bool }
 
-const BLANK: Cell = Cell { ch: '\0', fg: [0; 3], bg: [0; 3], bold: false };
+/// The right half of a character that is two cells wide.
+const HALF: char = '\0';
+/// How many cells a piece of text takes. Many scripts and all emoji are two cells wide,
+/// and accents that attach to the letter before them take none.
+pub fn width(s: &str) -> usize { s.chars().map(wide).sum() }
+fn wide(c: char) -> usize { if c.is_control() { 1 } else { c.width().unwrap_or(0) } }
+pub fn clip(s: &str, n: usize) -> String {
+    if width(s) <= n { return s.into(); }
+    let (mut out, mut w) = (String::new(), 0);
+    for c in s.chars() { if w + wide(c) > n.saturating_sub(1) { break; } w += wide(c); out.push(c); }
+    if n > 0 { out.push('…'); }
+    out
+}
+
+const BLANK: Cell = Cell { ch: '\u{1}', fg: [0; 3], bg: [0; 3], bold: false };
+
+type Text = Option<(char, Rgb, Option<Rgb>, bool)>;
 
 pub struct Canvas {
     pub cols: usize,
@@ -45,7 +62,7 @@ pub struct Canvas {
     pub w: usize,
     pub h: usize,
     px: Vec<Rgb>,
-    text: Vec<Option<(char, Rgb, Option<Rgb>, bool)>>,
+    text: Vec<Text>,
     last: Vec<Cell>,
     truecolor: bool,
 }
@@ -70,10 +87,28 @@ impl Canvas {
     /// Write text at a cell. With no background it floats on whatever is painted there.
     pub fn print(&mut self, col: i32, row: i32, s: &str, fg: Rgb, bg: Option<Rgb>, bold: bool) {
         if row < 0 || row >= self.rows as i32 { return; }
-        for (i, ch) in s.chars().enumerate() {
-            let c = col + i as i32;
-            if c >= 0 && c < self.cols as i32 { self.text[row as usize * self.cols + c as usize] = Some((if ch.is_control() { ' ' } else { ch }, fg, bg, bold)); }
+        let mut c = col;
+        for ch in s.chars() {
+            let n = wide(ch) as i32;
+            if n == 0 { continue; }
+            if n == 2 && c >= 0 && c + 1 < self.cols as i32 {
+                self.put(c, row, Some((ch, fg, bg, bold)));
+                self.put(c + 1, row, Some((HALF, fg, bg, bold)));
+            } else {
+                // half a wide character can't be drawn at the edge, so leave a gap
+                for k in 0..n { self.put(c + k, row, Some((if ch.is_control() || n == 2 { ' ' } else { ch }, fg, bg, bold))); }
+            }
+            c += n;
         }
+    }
+    fn put(&mut self, c: i32, row: i32, t: Text) {
+        if c < 0 || c >= self.cols as i32 { return; }
+        let i = row as usize * self.cols + c as usize;
+        // writing over one half of a wide character blanks the other half
+        let half = |t: &Text| t.is_some_and(|t| t.0 == HALF);
+        if half(&self.text[i]) && !half(&t) { if let Some(l) = &mut self.text[i - 1] { l.0 = ' '; } }
+        if c + 1 < self.cols as i32 && half(&self.text[i + 1]) && !half(&self.text[i]) { if let Some(r) = &mut self.text[i + 1] { r.0 = ' '; } }
+        self.text[i] = t;
     }
 
     /// What one character cell should show.
@@ -94,12 +129,13 @@ impl Canvas {
                 let i = r * self.cols + c;
                 if close(&self.last[i], &cell) { continue; }
                 self.last[i] = cell;
+                if cell.ch == HALF { continue; }        // its left half paints both
                 if cursor != (c, r) { let _ = write!(out, "\x1b[{};{}H", r + 1, c + 1); }
                 if cell.bold != bold { out.push_str(if cell.bold { "\x1b[1m" } else { "\x1b[22m" }); bold = cell.bold; }
                 if fg != Some(cell.fg) && cell.ch != ' ' { self.color(out, 38, cell.fg); fg = Some(cell.fg); }
                 if bg != Some(cell.bg) { self.color(out, 48, cell.bg); bg = Some(cell.bg); }
                 out.push(cell.ch);
-                cursor = (c + 1, r);
+                cursor = (c + wide(cell.ch), r);
             }
         }
         if bold { out.push_str("\x1b[22m"); }

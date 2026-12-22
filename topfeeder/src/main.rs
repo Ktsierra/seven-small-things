@@ -7,10 +7,10 @@ mod ui;
 
 use canvas::Canvas;
 use crossterm::{cursor, event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind}, execute, terminal};
-use procs::{Demo, Source};
+use procs::{Demo, Id, No, Source};
 use real::Real;
 use std::io::{self, IsTerminal, Write};
-use std::sync::mpsc;
+use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc};
 use std::time::{Duration, Instant};
 use ui::{App, Key};
 
@@ -41,8 +41,8 @@ keys
   K                    send the shark (ends it immediately, unsaved work is lost)
   l  list    s  sort    n  names    f  feed    space  pause    q  quit";
 
-enum Ask { Kill(u32, bool), Stop }
-enum Tell { Table(Vec<procs::Proc>, procs::Vitals), Refused(u32, String) }
+enum Ask { Kill(Id, bool), Stop }
+enum Tell { Table(Vec<procs::Proc>, procs::Vitals), Refused(Id, No) }
 
 struct Opts { demo: bool, every: f32, fps: f32, truecolor: bool, record: Option<(usize, usize, f32, String)> }
 
@@ -93,7 +93,7 @@ fn print_list(s: &mut dyn Source) {
     println!("{:>8}  {:>6}  {:>9}  name", "pid", "cpu %", "memory");
     let out = io::stdout();
     let mut out = out.lock();
-    for p in &p { if writeln!(out, "{:>8}  {:>6.1}  {:>9}  {}", p.pid, p.cpu, ui::bytes(p.mem), p.name).is_err() { return; } }
+    for p in &p { if writeln!(out, "{:>8}  {:>6.1}  {:>9}  {}", p.id.pid, p.cpu, ui::bytes(p.mem), p.name).is_err() { return; } }
     let _ = writeln!(out, "{} processes, memory {} of {}", p.len(), ui::bytes(v.mem_used), ui::bytes(v.mem_total));
 }
 
@@ -111,6 +111,14 @@ impl Screen {
 }
 impl Drop for Screen { fn drop(&mut self) { Screen::close(); } }
 
+/// Being told to stop shouldn't leave the terminal in a mess.
+fn stop_signals() -> io::Result<Arc<AtomicBool>> {
+    let flag = Arc::new(AtomicBool::new(false));
+    #[cfg(unix)]
+    for s in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT, signal_hook::consts::SIGHUP] { signal_hook::flag::register(s, flag.clone())?; }
+    Ok(flag)
+}
+
 fn run(mut source: Box<dyn Source + Send>, o: &Opts) -> io::Result<()> {
     // looking at the process table can take a while, so it happens on its own thread
     let (ask, asked) = mpsc::channel::<Ask>();
@@ -119,13 +127,20 @@ fn run(mut source: Box<dyn Source + Send>, o: &Opts) -> io::Result<()> {
     let first = source.poll();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(250));
+        let mut curious = Instant::now();        // until then, look often
         loop {
             let (p, v) = source.poll();
             if tell.send(Tell::Table(p, v)).is_err() { return; }
-            let next = Instant::now() + every;
+            let mut next = Instant::now() + every;
+            if Instant::now() < curious { next = next.min(Instant::now() + Duration::from_millis(400)); }
             loop {
                 match asked.recv_timeout(next.saturating_duration_since(Instant::now())) {
-                    Ok(Ask::Kill(pid, force)) => { if let Err(e) = source.kill(pid, force) { let _ = tell.send(Tell::Refused(pid, e)); } }
+                    Ok(Ask::Kill(id, force)) => {
+                        if let Err(e) = source.kill(id, force) { let _ = tell.send(Tell::Refused(id, e)); }
+                        // did it work? The tank gives up after six seconds, so don't leave it guessing
+                        curious = Instant::now() + Duration::from_secs(8);
+                        next = next.min(Instant::now() + Duration::from_millis(250));
+                    }
                     Ok(Ask::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
                     Err(mpsc::RecvTimeoutError::Timeout) => break,
                 }
@@ -133,6 +148,7 @@ fn run(mut source: Box<dyn Source + Send>, o: &Opts) -> io::Result<()> {
         }
     });
 
+    let told_to_stop = stop_signals()?;
     let _screen = Screen::open()?;
     let (mut w, mut h) = { let (w, h) = terminal::size()?; (w as usize, h as usize) };
     let mut canvas = Canvas::new(w, h, o.truecolor);
@@ -151,10 +167,11 @@ fn run(mut source: Box<dyn Source + Send>, o: &Opts) -> io::Result<()> {
             }
             if app.quit { let _ = ask.send(Ask::Stop); return Ok(()); }
         }
-        while let Ok(m) = told.try_recv() { match m { Tell::Table(p, v) => app.table(p, v), Tell::Refused(pid, why) => app.refused(pid, why) } }
+        if told_to_stop.load(Ordering::Relaxed) { let _ = ask.send(Ask::Stop); return Ok(()); }
+        while let Ok(m) = told.try_recv() { match m { Tell::Table(p, v) => app.table(p, v), Tell::Refused(id, why) => app.refused(id, why) } }
         let dt = last.elapsed().as_secs_f32().min(0.1);
         last = Instant::now();
-        for (pid, force) in app.step(dt) { let _ = ask.send(Ask::Kill(pid, force)); }
+        for (id, force) in app.step(dt) { let _ = ask.send(Ask::Kill(id, force)); }
         app.paint(&mut canvas);
         buf.clear();
         buf.push_str("\x1b[?2026h");
@@ -179,7 +196,7 @@ fn record(source: &mut dyn Source, o: &Opts, w: usize, h: usize, secs: f32, keys
     while t < secs {
         if t >= next { let (p, v) = source.poll(); app.table(p, v); next += o.every; }
         while script.first().is_some_and(|s| s.0 <= t) { app.key(parse_key(&script.remove(0).1)); }
-        for (pid, force) in app.step(dt) { if let Err(e) = source.kill(pid, force) { app.refused(pid, e); } }
+        for (id, force) in app.step(dt) { if let Err(e) = source.kill(id, force) { app.refused(id, e); } }
         app.paint(&mut canvas);
         let mut s = String::new();
         canvas.diff(&mut s);

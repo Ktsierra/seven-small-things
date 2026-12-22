@@ -37,13 +37,13 @@ pub extern "C" fn resize(cols: usize, rows: usize) {
 }
 
 /// Moves time on and returns where the cells are: three numbers each, the character
-/// (with the top bit set if bold), the colour in front and the colour behind.
+/// (with the top bit set if bold, or 0 for the right half of a wide one), the colour in front and the colour behind.
 #[no_mangle]
 pub extern "C" fn frame(dt: f32) -> *const u32 {
     with(|p| {
         p.clock += dt;
         if p.clock > 1.0 { p.clock = 0.0; let (l, v) = p.demo.poll(); p.app.table(l, v); }
-        for (pid, force) in p.app.step(dt.min(0.1)) { if let Err(e) = p.demo.kill(pid, force) { p.app.refused(pid, e); } }
+        for (id, force) in p.app.step(dt.min(0.1)) { if let Err(e) = p.demo.kill(id, force) { p.app.refused(id, e); } }
         p.app.paint(&mut p.canvas);
         let rgb = |c: [u8; 3]| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
         for r in 0..p.canvas.rows { for c in 0..p.canvas.cols {

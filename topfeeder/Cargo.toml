@@ -10,6 +10,10 @@ categories = ["command-line-utilities"]
 [dependencies]
 crossterm = "0.29"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+unicode-width = "0.2.3"
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
 
 [profile.release]
 opt-level = 3

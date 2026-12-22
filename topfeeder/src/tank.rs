@@ -2,7 +2,7 @@
 //! it takes lists of processes, moves fish, and says which process the hook or shark reached.
 use crate::canvas::{Canvas, Rgb};
 use crate::fish::{self, Kind, Pose};
-use crate::procs::{Proc, Rng, Vitals};
+use crate::procs::{Id, Proc, Rng, Vitals};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -19,12 +19,12 @@ pub struct Fish {
 
 struct Bubble { x: f32, y: f32, r: f32, t: f32 }
 struct Crumb { x: f32, y: f32, t: f32 }
-struct Hook { pid: u32, x: f32, y: f32, caught: bool, wait: f32 }
-struct Shark { pid: u32, x: f32, y: f32, vx: f32, vy: f32, face: f32, t: f32, fed: bool, mouth: f32 }
+struct Hook { id: Id, x: f32, y: f32, caught: bool, wait: f32 }
+struct Shark { id: Id, x: f32, y: f32, vx: f32, vy: f32, face: f32, t: f32, fed: bool, mouth: f32 }
 
 /// Something the main loop has to act on.
 #[derive(Debug, PartialEq)]
-pub enum Event { Terminate(u32), Destroy(u32), Slipped(String), Left(String), Skeleton(String) }
+pub enum Event { Terminate(Id), Destroy(Id), Slipped(String), Left(String), Skeleton(String) }
 
 pub struct Tank {
     pub w: f32, pub h: f32,
@@ -58,22 +58,26 @@ impl Tank {
     pub fn update(&mut self, list: Vec<Proc>, v: Vitals) -> Vec<Event> {
         let mut out = vec![];
         self.vitals = v;
-        let mut fresh: HashMap<u32, Proc> = list.into_iter().map(|p| (p.pid, p)).collect();
+        let mut fresh: HashMap<Id, Proc> = list.into_iter().map(|p| (p.id, p)).collect();
         for f in &mut self.fish {
             if matches!(f.state, State::Dead | State::Reeled) { continue; }
-            match fresh.remove(&f.p.pid) {
-                Some(p) if p.name == f.p.name => { let z = p.zombie && !f.p.zombie; f.p = p; 
-                    if z {
+            match fresh.remove(&f.p.id) {
+                Some(p) => {
+                    let ended = p.zombie && !f.p.zombie;
+                    f.p = p;
+                    // a program can grow up, shrink, or turn into another one. The margin stops
+                    // something hovering around the line from changing back and forth
+                    let mem = if f.kind == Kind::Krill { f.p.mem / 6 * 5 } else { f.p.mem / 4 * 5 };
+                    f.kind = fish::species(&f.p.name, mem, f.p.zombie);
+                    if ended {
                         // it ended, but its parent hasn't collected it yet
-                        f.kind = Kind::Bones;
                         if matches!(f.state, State::Hooked | State::Doomed | State::Eaten) { f.state = State::Swim; out.push(Event::Skeleton(f.p.name.clone())); }
-                        if self.hook.as_ref().is_some_and(|h| h.pid == f.p.pid) { self.hook = None; }
+                        if self.hook.as_ref().is_some_and(|h| h.id == f.p.id) { self.hook = None; }
                     }
                 }
-                other => {
+                None => {
                     // gone: a caught fish is reeled in, the rest float up
-                    if let Some(p) = other { fresh.insert(p.pid, p); }
-                    let caught = self.hook.as_ref().is_some_and(|h| h.pid == f.p.pid && h.caught);
+                    let caught = self.hook.as_ref().is_some_and(|h| h.id == f.p.id && h.caught);
                     if f.state == State::Eaten { f.state = State::Dead; f.clock = 99.0; }
                     else { f.state = if caught { State::Reeled } else { State::Dead }; f.clock = 0.0; }
                     out.push(Event::Left(f.p.name.clone()));
@@ -107,29 +111,29 @@ impl Tank {
         self.fish.push(Fish { cpu: p.cpu, p, kind, x, y, vx: dir * 4.0, vy, face: dir, len: 3.0, state: State::Swim, clock: 0.0, goal: 6.0, t, seed, school, depth, home, wander: t });
     }
 
-    pub fn find(&self, pid: u32) -> Option<&Fish> { self.fish.iter().find(|f| f.p.pid == pid && !matches!(f.state, State::Dead | State::Reeled)) }
-    pub fn nearest(&self, x: f32, y: f32) -> Option<u32> {
-        self.fish.iter().filter(|f| !matches!(f.state, State::Dead | State::Reeled | State::Eaten)).map(|f| { let k = (f.len * 0.5).max(2.0); (((f.x - x) / k).powi(2) + ((f.y - y) / (k * 0.6)).powi(2), f.p.pid) }).filter(|d| d.0 < 2.2).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1)
+    pub fn find(&self, id: Id) -> Option<&Fish> { self.fish.iter().find(|f| f.p.id == id && !matches!(f.state, State::Dead | State::Reeled)) }
+    pub fn nearest(&self, x: f32, y: f32) -> Option<Id> {
+        self.fish.iter().filter(|f| !matches!(f.state, State::Dead | State::Reeled | State::Eaten)).map(|f| { let k = (f.len * 0.5).max(2.0); (((f.x - x) / k).powi(2) + ((f.y - y) / (k * 0.6)).powi(2), f.p.id) }).filter(|d| d.0 < 2.2).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1)
     }
     pub fn busy(&self) -> bool { self.hook.is_some() || self.shark.is_some() }
     pub fn feed(&mut self) { let c = self.rng.range(self.w * 0.2, self.w * 0.8); let y = self.surface(); for _ in 0..16 { let x = c + self.rng.range(-9.0, 9.0); self.crumbs.push(Crumb { x, y, t: 0.0 }); } }
-    pub fn cast(&mut self, pid: u32) -> bool {
+    pub fn cast(&mut self, id: Id) -> bool {
         if self.busy() { return false; }
-        let Some(f) = self.find(pid) else { return false };
-        self.hook = Some(Hook { pid, x: f.x, y: 0.0, caught: false, wait: 0.0 });
+        let Some(f) = self.find(id) else { return false };
+        self.hook = Some(Hook { id, x: f.x, y: 0.0, caught: false, wait: 0.0 });
         true
     }
-    pub fn release_shark(&mut self, pid: u32) -> bool {
-        if self.busy() || self.find(pid).is_none() { return false; }
-        let left = self.find(pid).unwrap().x > self.w / 2.0;
-        self.shark = Some(Shark { pid, x: if left { -24.0 } else { self.w + 24.0 }, y: (self.surface() + self.floor()) / 2.0, vx: if left { 40.0 } else { -40.0 }, vy: 0.0, face: if left { 1.0 } else { -1.0 }, t: 0.0, fed: false, mouth: 0.0 });
+    pub fn release_shark(&mut self, id: Id) -> bool {
+        if self.busy() || self.find(id).is_none() { return false; }
+        let left = self.find(id).unwrap().x > self.w / 2.0;
+        self.shark = Some(Shark { id, x: if left { -24.0 } else { self.w + 24.0 }, y: (self.surface() + self.floor()) / 2.0, vx: if left { 40.0 } else { -40.0 }, vy: 0.0, face: if left { 1.0 } else { -1.0 }, t: 0.0, fed: false, mouth: 0.0 });
         true
     }
     /// The process refused to go: put everyone back.
-    pub fn let_go(&mut self, pid: u32) {
-        for f in &mut self.fish { if f.p.pid == pid && matches!(f.state, State::Hooked | State::Doomed | State::Eaten) { f.state = State::Swim; f.vy = 20.0; } }
-        if self.hook.as_ref().is_some_and(|h| h.pid == pid) { self.hook = None; }
-        if let Some(s) = &mut self.shark { if s.pid == pid { s.fed = true; } }
+    pub fn let_go(&mut self, id: Id) {
+        for f in &mut self.fish { if f.p.id == id && matches!(f.state, State::Hooked | State::Doomed | State::Eaten) { f.state = State::Swim; f.vy = 20.0; } }
+        if self.hook.as_ref().is_some_and(|h| h.id == id) { self.hook = None; }
+        if let Some(s) = &mut self.shark { if s.id == id { s.fed = true; } }
     }
 
     pub fn step(&mut self, dt: f32) -> Vec<Event> {
@@ -203,24 +207,25 @@ impl Tank {
         self.fish.retain(|f| match f.state { State::Dead => f.clock < 7.0, State::Reeled => f.y > -f.len, _ => true });
 
         if let Some(h) = &mut self.hook {
-            match self.fish.iter_mut().find(|f| f.p.pid == h.pid) {
+            let mut done = false;
+            match self.fish.iter_mut().find(|f| f.p.id == h.id && f.state != State::Dead) {
                 Some(f) if !h.caught => {
                     h.x += (f.x + f.face * f.len * 0.36 - h.x) * (dt * 5.0).min(1.0);
                     h.y += (f.y - h.y).clamp(-34.0, 34.0) * (dt * 6.0).min(1.0) + 8.0 * dt * (h.y < f.y) as u8 as f32;
-                    if (h.y - f.y).abs() < 2.0 && (h.x - f.x).abs() < f.len * 0.5 + 2.0 { h.caught = true; h.wait = 0.0; f.state = State::Hooked; out.push(Event::Terminate(h.pid)); }
+                    if (h.y - f.y).abs() < 2.0 && (h.x - f.x).abs() < f.len * 0.5 + 2.0 { h.caught = true; h.wait = 0.0; f.state = State::Hooked; out.push(Event::Terminate(h.id)); }
                 }
                 Some(f) if f.state == State::Reeled => { h.y = f.y - 1.0; h.x = f.x + f.face * f.len * 0.34; }
                 Some(f) => {
                     h.wait += dt; h.y += ((top + 5.0 - h.y) * 0.5 + (self.time * 9.0).sin() * 9.0) * dt;
-                    if h.wait > 6.0 { f.state = State::Swim; f.vy = 22.0; out.push(Event::Slipped(f.p.name.clone())); h.pid = 0; }
+                    if h.wait > 6.0 { f.state = State::Swim; f.vy = 22.0; out.push(Event::Slipped(f.p.name.clone())); done = true; }
                 }
-                None => { h.y -= 40.0 * dt; if h.y < -4.0 { h.pid = 0; } }
+                None => { h.y -= 40.0 * dt; if h.y < -4.0 { done = true; } }
             }
-            if h.pid == 0 { self.hook = None; }
+            if done { self.hook = None; }
         }
         if let Some(s) = &mut self.shark {
             s.t += dt;
-            let prey = self.fish.iter_mut().find(|f| f.p.pid == s.pid && matches!(f.state, State::Swim | State::Doomed));
+            let prey = self.fish.iter_mut().find(|f| f.p.id == s.id && matches!(f.state, State::Swim | State::Doomed));
             let (tx, ty) = match &prey { Some(f) if !s.fed => (f.x, f.y), _ => (if s.face > 0.0 { w + 90.0 } else { -90.0 }, s.y - 2.0) };
             let (dx, dy) = (tx - s.x, ty - s.y); let d = dx.hypot(dy).max(0.1);
             let speed = if s.fed { 30.0 } else { 34.0 + s.t * 11.0 };
@@ -233,7 +238,7 @@ impl Tank {
                 f.state = State::Doomed;
                 let nose = s.x + s.face * 15.0;
                 if (f.x - nose).hypot(f.y - s.y) < 6.0 + f.len * 0.25 {
-                    s.fed = true; f.state = State::Eaten; f.clock = 0.0; out.push(Event::Destroy(s.pid));
+                    s.fed = true; f.state = State::Eaten; f.clock = 0.0; out.push(Event::Destroy(s.id));
                     for _ in 0..14 { let (bx, by, r) = (f.x + self.rng.range(-4.0, 4.0), f.y + self.rng.range(-3.0, 3.0), self.rng.range(0.3, 1.3)); self.bubbles.push(Bubble { x: bx, y: by, r, t: 0.0 }); }
                 }
             } }
@@ -258,7 +263,7 @@ impl Tank {
         k.mix(Rgb::hex(0x4f9e6a), self.cpu * 0.5)
     }
 
-    pub fn paint(&self, c: &mut Canvas, shown: &dyn Fn(&Proc) -> bool, selected: Option<u32>) {
+    pub fn paint(&self, c: &mut Canvas, shown: &dyn Fn(&Proc) -> bool, selected: Option<Id>) {
         let (top, floor, t) = (self.surface(), self.floor(), self.time);
         let air = Rgb::hex(0x17202e);
         for x in 0..c.w {
@@ -287,7 +292,7 @@ impl Tank {
         order.sort_by(|a, b| (a.kind != Kind::Krill).cmp(&(b.kind != Kind::Krill)).then(b.depth.total_cmp(&a.depth)));
         for f in order {
             if f.state == State::Eaten { continue; }
-            let lit = selected == Some(f.p.pid);
+            let lit = selected == Some(f.p.id);
             let dim = !shown(&f.p) && !lit;
             let w = self.water(f.y);
             let fade = match f.state { State::Dead => (1.0 - (f.clock - 4.5).max(0.0) / 2.5).clamp(0.0, 1.0), _ => 1.0 };
@@ -359,45 +364,79 @@ mod tests {
     #[test]
     fn the_hook_reaches_its_fish_then_asks_the_process_to_quit() {
         let (mut t, mut d) = filled();
-        let pid = t.fish.iter().find(|f| f.p.name == "spotify").unwrap().p.pid;
-        assert!(t.cast(pid));
-        assert!(!t.cast(pid), "one line at a time");
+        let id = t.fish.iter().find(|f| f.p.name == "spotify").unwrap().p.id;
+        assert!(t.cast(id));
+        assert!(!t.cast(id), "one line at a time");
         let e = run(&mut t, 8.0);
-        assert!(e.contains(&Event::Terminate(pid)));
-        d.kill(pid, false).unwrap();
+        assert!(e.contains(&Event::Terminate(id)));
+        d.kill(id, false).unwrap();
         let (p, v) = d.poll();
         assert!(t.update(p, v).contains(&Event::Left("spotify".into())));
         run(&mut t, 10.0);
-        assert!(t.find(pid).is_none() && !t.busy());
+        assert!(t.find(id).is_none() && !t.busy());
     }
     #[test]
     fn a_stubborn_process_slips_the_hook() {
         let (mut t, _) = filled();
-        let pid = t.fish.iter().find(|f| f.p.name == "vim").unwrap().p.pid;
-        t.cast(pid);
+        let id = t.fish.iter().find(|f| f.p.name == "vim").unwrap().p.id;
+        t.cast(id);
         let e = run(&mut t, 20.0);
         assert!(e.contains(&Event::Slipped("vim".into())));
-        assert!(t.find(pid).is_some() && !t.busy());
+        assert!(t.find(id).is_some() && !t.busy());
     }
     #[test]
     fn a_process_nobody_collects_leaves_a_skeleton() {
         let (mut t, mut d) = filled();
-        let pid = t.fish.iter().find(|f| f.p.name == "slack").unwrap().p.pid;
-        t.release_shark(pid);
-        while !t.step(1.0 / 30.0).contains(&Event::Destroy(pid)) {}
+        let id = t.fish.iter().find(|f| f.p.name == "slack").unwrap().p.id;
+        t.release_shark(id);
+        while !t.step(1.0 / 30.0).contains(&Event::Destroy(id)) {}
         let (mut p, v) = d.poll();
-        p.iter_mut().find(|p| p.pid == pid).unwrap().zombie = true;
+        p.iter_mut().find(|p| p.id == id).unwrap().zombie = true;
         assert!(t.update(p, v).contains(&Event::Skeleton("slack".into())));
-        assert_eq!(t.find(pid).unwrap().kind, Kind::Bones);
+        assert_eq!(t.find(id).unwrap().kind, Kind::Bones);
+    }
+    #[test]
+    fn a_reused_number_is_a_stranger() {
+        let (mut t, mut d) = filled();
+        let old = t.fish.iter().find(|f| f.p.name == "spotify").unwrap().p.clone();
+        for shark in [true, false] {
+            if shark { t.release_shark(old.id); } else { t.cast(old.id); }
+            t.step(1.0 / 30.0);
+            // it leaves by itself, and an innocent program is given its number
+            let (mut p, v) = d.poll();
+            let q = p.iter_mut().find(|p| p.id == old.id).unwrap();
+            q.id.born += 1000; q.name = "innocent".into();
+            let new = q.id;
+            t.update(p, v);
+            assert!(t.find(old.id).is_none() && t.find(new).is_some());
+            for e in run(&mut t, 16.0) { assert!(!matches!(e, Event::Destroy(_) | Event::Terminate(_)), "went after {e:?}"); }
+            let (p, v) = Demo::new().poll(); t = Tank::new(120, 70); t.update(p, v);
+        }
+    }
+    #[test]
+    fn a_leak_shows() {
+        let (mut t, mut d) = filled();
+        let (mut p, v) = d.poll();
+        let mut small = p[0].clone(); small.id.pid = 9; small.name = "leaky".into(); small.mem = 2 << 20;
+        p.push(small.clone()); t.update(p.clone(), v.clone()); run(&mut t, 3.0);
+        assert_eq!(t.find(small.id).unwrap().kind, Kind::Krill);
+        let was = t.find(small.id).unwrap().len;
+        p.last_mut().unwrap().mem = 4 << 30; t.update(p.clone(), v.clone()); run(&mut t, 6.0);
+        let f = t.find(small.id).unwrap();
+        assert!(f.kind != Kind::Krill && f.len > was * 4.0, "still {:?}, {} long", f.kind, f.len);
+        // and no flickering for something that hovers around the line
+        let mut seen = vec![];
+        for mb10 in [48u64, 52, 48, 52, 49, 51] { p.last_mut().unwrap().mem = (mb10 << 20) / 10; t.update(p.clone(), v.clone()); seen.push(t.find(small.id).unwrap().kind); }
+        assert!(seen.windows(2).all(|w| w[0] == w[1]), "{seen:?}");
     }
     #[test]
     fn the_shark_always_catches_up() {
         for name in ["ffmpeg", "bash", "chrome", "cron", "dockerd"] {
             let (mut t, _) = filled();
             run(&mut t, 3.0);
-            let pid = t.fish.iter().find(|f| f.p.name == name).unwrap().p.pid;
-            assert!(t.release_shark(pid));
-            assert!(run(&mut t, 13.0).contains(&Event::Destroy(pid)), "{name} got away");
+            let id = t.fish.iter().find(|f| f.p.name == name).unwrap().p.id;
+            assert!(t.release_shark(id));
+            assert!(run(&mut t, 13.0).contains(&Event::Destroy(id)), "{name} got away");
         }
     }
     #[test]

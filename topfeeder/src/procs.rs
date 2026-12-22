@@ -1,7 +1,12 @@
 //! Where fish come from: the real process table, or a made-up one for `--demo`.
+/// Which process we mean. Numbers are handed out again once a process has gone, so a
+/// number alone could point the shark at a stranger. Together with when it started, it can't.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Id { pub pid: u32, pub born: u64 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proc {
-    pub pid: u32,
+    pub id: Id,
     pub parent: u32,
     pub name: String,
     pub cmd: String,
@@ -16,14 +21,18 @@ pub struct Proc {
 #[derive(Clone, Debug, Default)]
 pub struct Vitals { pub host: String, pub cpu: f32, pub mem_used: u64, pub mem_total: u64, pub uptime: u64 }
 
+/// Why a process wasn't ended.
+#[derive(Debug, PartialEq)]
+pub enum No { Gone, Because(&'static str) }
+
 pub trait Source {
     fn poll(&mut self) -> (Vec<Proc>, Vitals);
-    /// Ask nicely (`force == false`) or not. Returns a reason if it can't be done.
-    fn kill(&mut self, pid: u32, force: bool) -> Result<(), String>;
+    /// Ask nicely (`force == false`) or not. Must not touch anything but exactly this process.
+    fn kill(&mut self, id: Id, force: bool) -> Result<(), No>;
 }
 
 /// A believable developer's laptop. Deterministic, so recordings and tests repeat.
-pub struct Demo { procs: Vec<Proc>, base: Vec<f32>, tick: u32, rng: Rng, next: u32, stubborn: Option<u32> }
+pub struct Demo { procs: Vec<Proc>, base: Vec<f32>, tick: u32, rng: Rng, next: u32, stubborn: Option<Id> }
 
 pub struct Rng(pub u64);
 impl Rng {
@@ -53,7 +62,7 @@ impl Demo {
         let k = self.rng.range(0.45, 1.6);
         self.base.push(cpu * self.rng.range(0.3, 1.5));
         let age = (self.rng.f() * 90_000.0) as u64;
-        self.procs.push(Proc { pid: self.next, parent: 1, name: name.into(), cmd: cmd.into(), cpu, mem: (mb * k * 1_048_576.0) as u64, age, zombie: false });
+        self.procs.push(Proc { id: Id { pid: self.next, born: self.tick as u64 }, parent: 1, name: name.into(), cmd: cmd.into(), cpu, mem: (mb * k * 1_048_576.0) as u64, age, zombie: false });
     }
 }
 
@@ -75,10 +84,10 @@ impl Source for Demo {
         let cpu = self.procs.iter().map(|p| p.cpu).sum::<f32>() / 8.0;
         (self.procs.clone(), Vitals { host: "demo-tank".into(), cpu: cpu.min(100.0), mem_used: used.min(15 << 30), mem_total: 16 << 30, uptime: 266_400 + self.tick as u64 })
     }
-    fn kill(&mut self, pid: u32, force: bool) -> Result<(), String> {
-        let i = self.procs.iter().position(|p| p.pid == pid).ok_or("It already left.")?;
-        if self.procs[i].name == "systemd" { return Err("That one runs the whole tank.".into()); }
-        if self.procs[i].name == "vim" && !force { self.stubborn = Some(pid); return Ok(()); }      // of course it doesn't quit
+    fn kill(&mut self, id: Id, force: bool) -> Result<(), No> {
+        let i = self.procs.iter().position(|p| p.id == id).ok_or(No::Gone)?;
+        if self.procs[i].name == "systemd" { return Err(No::Because("That one runs the whole tank.")); }
+        if self.procs[i].name == "vim" && !force { self.stubborn = Some(id); return Ok(()); }      // of course it doesn't quit
         self.procs.remove(i); self.base.remove(i);
         Ok(())
     }
@@ -91,8 +100,9 @@ mod tests {
     fn demo_is_repeatable_and_kills_work() {
         let (mut a, mut b) = (Demo::new(), Demo::new());
         assert_eq!(a.poll().0, b.poll().0);
-        let pid = a.poll().0.iter().find(|p| p.name == "spotify").unwrap().pid;
-        a.kill(pid, false).unwrap();
-        assert!(!a.poll().0.iter().any(|p| p.pid == pid));
+        let id = a.poll().0.iter().find(|p| p.name == "spotify").unwrap().id;
+        a.kill(id, false).unwrap();
+        assert!(!a.poll().0.iter().any(|p| p.id == id));
+        assert_eq!(a.kill(id, false), Err(No::Gone));
     }
 }
