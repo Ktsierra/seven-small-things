@@ -219,7 +219,9 @@ $('mute').onclick = e => { back(e); speaker.on = !speaker.on; $('mute').textCont
 // ---------------------------------------------------------------- open the box
 requestAnimationFrame(loop);
 (async () => {
-  try { await Promise.race([Promise.all(['400 40px "Dela Gothic One"', '700 29px "M PLUS Rounded 1c"'].map(f => document.fonts.load(f, 'Aa'))), new Promise(r => setTimeout(r, 2500))]); } catch {}
+  // WebKit can get here before the fonts' style sheet does, and a font it hasn't heard of counts as loaded
+  const settled = document.readyState === 'complete' ? Promise.resolve() : new Promise(r => addEventListener('load', r, { once: true }));
+  try { await Promise.race([settled.then(() => Promise.all(['400 40px "Dela Gothic One"', '700 29px "M PLUS Rounded 1c"'].map(f => document.fonts.load(f, 'Aa')))), new Promise(r => setTimeout(r, 2500))]); } catch {}
   for (const g of GAMES) { const c = compile(g.source), card = { ...g, title: c.title, bytes: c.bytes }; card.canvas = await printCard(card, SITE); lay(card); }
   if (location.hash.length > 8) found(location.href);
 })();

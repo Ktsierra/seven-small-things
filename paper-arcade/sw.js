@@ -1,7 +1,7 @@
 // Keeps the console working with no connection at all: the games are on the paper anyway.
 // Change the number when anything changes. A new version is fetched whole before it takes over,
 // so there's never a mix of old and new files.
-const CACHE = 'paper-arcade-3', FONT = 'paper-arcade-fonts';
+const CACHE = 'paper-arcade-4', FONT = 'paper-arcade-fonts';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/games.js', 'js/lang.js', 'js/ops.js', 'js/font.js', 'js/machine.js', 'js/card.js', 'js/qr.js', 'js/print.js', 'js/scanner.js', 'js/decoder.js', 'js/speaker.js', 'vendor/jsQR.js', 'icons/192.png', 'icons/512.png'];
 const FONTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
