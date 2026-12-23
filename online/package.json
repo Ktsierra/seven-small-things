@@ -7,8 +7,11 @@
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs",
+    "predev": "node build.mjs",
     "dev": "wrangler dev",
+    "predeploy": "node build.mjs",
     "deploy": "wrangler deploy",
+    "pretest": "node build.mjs",
     "test": "node --test --test-concurrency=1"
   },
   "devDependencies": {
