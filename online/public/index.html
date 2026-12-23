@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seven things to play with</title>
+<meta name="claude:search" content="A showcase of seven playful projects on one screen: Ugly Commits, a year of git commits knitted into a Christmas sweater; First Steps, where a drawing learns to walk; Nameville, a snow globe town built from a name; Paper Arcade, games printed on paper cards; Unrideable, ride the bicycle you drew; topfeeder, processes as fish; and The Long Line, one line drawn by everybody. Seven bold coloured panels open to show a video and a play button.">
+<meta name="description" content="A sweater knitted from your commits, a drawing that learns to walk, games printed on paper, and four more.">
+<meta property="og:title" content="Seven things to play with"><meta property="og:description" content="A sweater knitted from your commits, a drawing that learns to walk, games printed on paper, and four more."><meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="hub/ugly-commits.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='%230e5a45' d='M0 0h5v30H0z'/%3E%3Cpath fill='%23b3202c' d='M5 0h5v30H5z'/%3E%3Cpath fill='%232a5bd7' d='M10 0h5v30h-5z'/%3E%3Cpath fill='%23f6a8b8' d='M15 0h5v30h-5z'/%3E%3Cpath fill='%2317202e' d='M20 0h5v30h-5z'/%3E%3Cpath fill='%23ffc933' d='M25 0h5v30h-5z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Dela+Gothic+One&family=Fredoka:wght@700&family=JetBrains+Mono:wght@700&family=Outfit:wght@400;600&family=Playpen+Sans:wght@800&family=Sansita+Swashed:wght@700&family=Sofia+Sans+Extra+Condensed:wght@900&display=swap">
+<style>
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }        /* for screen readers; the panels say it for everybody else */
+body { font: 400 18px/1.45 "Outfit", "Segoe UI", Arial, sans-serif; background: #fffefb; color: #15131f; overflow: hidden; }
+main { display: flex; height: 100%; }
+article { position: relative; flex: 1 1 0; overflow: hidden; background: var(--bg); color: var(--ink); transition: flex-grow .55s cubic-bezier(.3, .8, .3, 1); }
+article.open { flex-grow: 9; }
+h2 { margin: 0; font: var(--font); letter-spacing: var(--track, 0); line-height: 1; }
+/* the closed panel is one tall button with its name running up it */
+.spine { position: absolute; inset: 0; width: 100%; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; text-align: left; font: inherit; -webkit-tap-highlight-color: transparent; }
+.spine h2 { position: absolute; left: 50%; bottom: 34px; writing-mode: vertical-rl; rotate: 180deg; translate: -50% 0; font-size: clamp(30px, min(4.7vw, 9.5vh), 80px); white-space: nowrap; }
+.open .spine { visibility: hidden; }
+.in { position: absolute; inset: 0; width: var(--w); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: clamp(14px, 2.6vh, 28px); padding: clamp(20px, 4.4vh, 44px) clamp(20px, 3.4vw, 56px); opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+.open .in { opacity: 1; visibility: visible; transition: opacity .35s .22s; }
+.in h2 { font-size: clamp(44px, min(6.6vw, 12vh), 108px); }
+.in p { margin: 0; max-width: 34em; font-size: clamp(18px, 1.7vw, 24px); line-height: 1.35; } .in header p { margin-top: 12px; }
+.view { position: relative; min-height: 0; container-type: size; } video { position: absolute; left: 0; top: 0; width: min(100cqw, 158cqh); height: auto; max-height: 100%; border-radius: 6px; background: #0002; display: block; box-shadow: 0 0 0 5px var(--frame); }
+footer { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; } footer p { font-size: 17px !important; max-width: 30em !important; flex: 1 1 230px; }
+a { display: inline-flex; align-items: center; min-height: 58px; padding: 0 32px; border-radius: 29px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 21px; text-decoration: none; } a:hover { background: var(--hot); color: var(--hotink, #fff); }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 4px; } .spine:focus-visible { outline-offset: -10px; }
+#ugly { --bg: #0e5a45; --ink: #fff1d6; --hot: #ffbb26; --hotink: #22201e; --frame: #fff1d6; --font: 400 1em "Bagel Fat One", sans-serif; }
+#steps { --bg: #fffefb; --ink: #2b2a33; --hot: #d9382c; --frame: #2b2a33; --font: 800 1em "Playpen Sans", cursive; --track: -.03em; }
+#name { --bg: #b3202c; --ink: #fff1d8; --hot: #ffc25a; --hotink: #3a1512; --frame: #fff1d8; --font: 700 1em "Sansita Swashed", Georgia, serif; }
+#paper { --bg: #2a5bd7; --ink: #fffefa; --hot: #ffd93b; --hotink: #14122b; --frame: #14122b; --font: 400 .86em "Dela Gothic One", sans-serif; }
+#bike { --bg: #f6a8b8; --ink: #1a1446; --hot: #d9211d; --frame: #1a1446; --font: 900 1.12em "Sofia Sans Extra Condensed", sans-serif; }
+#fish { --bg: #17202e; --ink: #ffd75e; --hot: #63cfc0; --hotink: #10202c; --frame: #ffd75e; --font: 700 .88em "JetBrains Mono", monospace; --track: -.05em; } #fish p { color: #eef7fb; }
+#line { --bg: #ffc933; --ink: #15131f; --hot: #ff8a5c; --hotink: #15131f; --frame: #15131f; --font: 700 1em "Fredoka", sans-serif; --track: -.02em; }
+h2 span { font-size: 1em; }
+@media (max-width: 860px), (max-aspect-ratio: 1/1) {
+  body { overflow: auto; } main { flex-direction: column; height: auto; min-height: 100%; }
+  article { flex: none; height: 92px; transition: height .45s cubic-bezier(.3, .8, .3, 1); } article.open { height: calc(200px + 62vw + 128px); }
+  .spine h2 { writing-mode: horizontal-tb; rotate: none; translate: 0 -50%; left: 22px; top: 50%; bottom: auto; font-size: 38px; } .in { width: 100%; padding: 24px 22px; gap: 18px; } .in h2 { font-size: 46px; } footer p { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) { *, .in, article { transition: none !important; } }
+</style>
+</head>
+<body>
+<header><h1>Seven things to play with</h1></header>
+<main id="shelf"></main>
+<script>
+{
+  const live = { 'ugly-commits': 'https://claude.ai/artifact/54GKMRyCuvXM82b7miDhnV', 'first-steps': 'https://claude.ai/artifact/MxwjSWH3D1VoBaQam73Sc4', nameville: 'https://claude.ai/artifact/A6aiwtxphGuPcUgrpE35Nj', 'paper-arcade': 'https://claude.ai/artifact/XeKX9nLh7s8piABfosJDuz', unrideable: 'https://claude.ai/artifact/28D695Q7BCvW7dwT1RRzzR', topfeeder: 'https://claude.ai/artifact/2prpMb76nuwkrkGjdRcsRW', 'long-line': 'https://claude.ai/artifact/PaehjotwQSYf4Wj5kXTxEK' };
+  const folder = { topfeeder: 'topfeeder/web/site/', 'long-line': 'long-line/web/' };
+  const ALL = [
+    ['ugly', 'ugly-commits', 'Ugly Commits', 'Your year in git, knitted into an ugly Christmas sweater. Every motif is real data.', 'About 20,000 stitches, drawn one by one. Sign in, or drop your projects folder on it. There’s a chart you could really knit from.', 'Knit your commits'],
+    ['steps', 'first-steps', 'First Steps', 'Draw anything. It wakes up, falls on its face, and learns to walk. Then it races everybody else’s.', 'Machine learning in your browser. Nothing pre-trained, no libraries, and a leaderboard that can’t be fooled.', 'Draw something'],
+    ['name', 'nameville', 'Nameville', 'A snow globe with a town built from your name. Every letter is a building.', '3D, with hand-written shaders for the glass and a swirling liquid for the snow.', 'Build your town'],
+    ['paper', 'paper-arcade', 'Paper Arcade', 'A games console whose cartridges are printed on paper. The QR code isn’t a link. It’s the game.', 'Its own programming language, compiler, virtual machine and QR encoder. Whole games in under 900 bytes.', 'Insert paper'],
+    ['bike', 'unrideable', 'Unrideable', 'Draw a bicycle from memory. Then race it: over cobbles, down stairs, across a harbour, on the moon.', 'Soft-body physics written from scratch, identical in every browser to the last bit. The endings aren’t scripted.', 'Draw a bicycle'],
+    ['fish', 'topfeeder', 'topfeeder', 'A process monitor where every process is a fish. To quit one, send the shark.', 'Rust. It runs in a terminal, and the same code runs here through WebAssembly.', 'Look in the tank'],
+    ['line', 'long-line', 'The Long Line', 'One endless drawing. Everybody draws at once, in any direction. Your line just has to start on another.', 'So any line can be followed home, one stranger at a time, all the way back to the first dot.', 'Draw a line'],
+  ].filter(p => !document.documentElement.dataset.only || document.documentElement.dataset.only.split(' ').includes(p[1]));      // a front page may show only some
+  const framed = self !== top, shelf = document.getElementById('shelf');
+  shelf.innerHTML = ALL.map(([id, dir, name, what, how, go]) => `<article id="${id}"><button class="spine" type="button" aria-expanded="false" aria-controls="${id}-in"><h2>${name}</h2></button><div class="in" id="${id}-in"><header><h2>${name}</h2><p>${what}</p></header><div class="view"><video muted loop playsinline preload="none" poster="hub/${dir}.jpg" aria-label="${name}, being played"><source src="hub/${dir}.mp4" type="video/mp4"></video></div><footer><a href="${framed ? live[dir] : folder[dir] || dir + '/'}">${go}</a><p>${how}</p></footer></div></article>`).join('');
+  const all = [...shelf.children], calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let now = null;
+  function show(a, focus) {
+    if (a === now) return; now = a;
+    for (const x of all) { const on = x === a, v = x.querySelector('video'); x.classList.toggle('open', on); x.querySelector('.spine').setAttribute('aria-expanded', on); if (on) { v.preload = 'auto'; if (calm) v.controls = true; else v.play().catch(() => { v.controls = true; }); } else v.pause(); }
+    if (focus) setTimeout(() => a.querySelector('a').focus({ preventScroll: true }), 60);
+  }
+  // the inside keeps its full width while the panel slides open, so nothing reflows
+  const size = () => { const w = innerWidth, n = all.length; document.documentElement.style.setProperty('--w', (w * 9) / (n - 1 + 9) + 'px'); };
+  size(); addEventListener('resize', size);
+  let t = 0, over = null; all.forEach(a => { const s = a.querySelector('.spine'); s.onclick = () => show(a, true); /* only when the mouse really moves: panels also slide under a mouse that is lying still */ s.onpointermove = e => { if (e.pointerType === 'mouse' && innerWidth > 860 && (e.movementX || e.movementY) && s !== over) { over = s; clearTimeout(t); t = setTimeout(() => show(a), 110); } }; s.onpointerleave = () => { over = null; clearTimeout(t); }; });
+  addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); show(all[(all.indexOf(now) + d + all.length) % all.length], true); } });
+  show(all.find(a => '#' + a.id === location.hash) || all[0]);
+}
+</script>
+</body>
+</html>

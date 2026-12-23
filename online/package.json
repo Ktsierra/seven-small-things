@@ -1,0 +1,17 @@
+{
+  "name": "seven-things-online",
+  "version": "1.0.0",
+  "description": "The server behind First Steps, Unrideable, The Long Line and Ugly Commits. One Cloudflare Worker.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test --test-concurrency=1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

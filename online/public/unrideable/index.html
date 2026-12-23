@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unrideable</title>
+<meta name="claude:search" content="Unrideable is a browser game: draw a bicycle from memory, then watch a rider try to ride it down a mountain stage. The frame you sketched bends, folds and falls apart under real physics, and the result is printed as a pink sports newspaper front page. Pink, teal and yellow, in the style of an Italian cycling race.">
+<meta name="description" content="Draw a bicycle from memory. Then ride it.">
+<meta property="og:title" content="Unrideable"><meta property="og:description" content="Draw a bicycle from memory. Then ride it."><meta name="twitter:card" content="summary_large_image">
+<!-- put your own address in front of this, or link previews will have no picture --><meta property="og:image" content="docs/social.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6a8b8">
+<!-- where the leaderboards and live races are. Empty: none, and the game is still whole -->
+<meta name="server" content="/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f6a8b8'/%3E%3Cg fill='none' stroke='%231a1446' stroke-width='2.6'%3E%3Ccircle cx='9' cy='20' r='5.5'/%3E%3Ccircle cx='23' cy='20' r='5.5'/%3E%3Cpath d='M9 20l4-9h8l2 9M13 11l3 9'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@800;900&family=Sofia+Sans:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="draw">
+
+<main id="draw">
+  <header>
+    <h1>Draw a bicycle from memory</h1>
+    <p id="hint">The wheels are a gift. Add everything else, then ride it.</p>
+    <button id="duel" type="button" hidden></button>
+  </header>
+  <div id="bench">
+    <div id="tools" role="toolbar" aria-label="Bicycle parts"></div>
+    <div id="sheet"><canvas id="pad" aria-label="Drawing sheet with two wheels. Draw the rest of the bicycle here."></canvas></div>
+    <div id="courses" role="radiogroup" aria-label="Course"></div>
+  </div>
+  <div id="actions">
+    <div class="row">
+      <button id="undo" type="button">Undo</button>
+      <button id="clear" type="button">Start again</button>
+    </div>
+    <div class="row" id="start"><button id="go" type="button">Ride it</button><button id="live" type="button" hidden>Race live</button><button id="tables" type="button" hidden>Leaderboard</button></div>
+    <div class="row" id="samples" aria-label="Bicycles to borrow"></div>
+  </div>
+</main>
+
+<section id="ride" aria-label="The ride">
+  <canvas id="stage"></canvas>
+  <div id="hud"><output id="dist">0</output><span>metres</span></div>
+  <p id="theirs" hidden></p>
+  <ol id="standings" hidden></ol>
+  <canvas id="profile" aria-hidden="true"></canvas>
+  <p id="call" role="status"></p>
+  <button id="skip" type="button">Skip to the paper</button>
+</section>
+
+<section id="paper" aria-label="The front page">
+  <canvas id="page" role="img"></canvas>
+  <div id="after">
+    <h2 id="after-title"></h2>
+    <p id="after-note"></p>
+    <form id="post" hidden><p id="post-note"></p><div class="pair"><input id="post-name" type="text" maxlength="16" autocomplete="nickname" aria-label="Your name on the leaderboard" placeholder="Your name"><button type="submit">Put me on it</button></div></form>
+    <button id="next" type="button"></button>
+    <button id="again" type="button">Fix the drawing</button>
+    <button id="fresh" type="button">Draw a new one</button>
+    <button id="replay" type="button">Watch it again</button>
+    <button id="save" type="button">Save the front page</button>
+    <button id="link" type="button">Copy a link to this bicycle</button>
+    <button id="copy" type="button">Copy the result</button>
+    <p id="toast" role="status"></p>
+  </div>
+</section>
+
+<section id="grid" aria-label="The start line">
+  <div class="card">
+    <h2 id="grid-title"></h2>
+    <p id="grid-note" role="status"></p>
+    <ol id="lanes" class="riders"></ol>
+    <form id="join"><div class="pair"><input id="join-name" type="text" maxlength="16" autocomplete="nickname" aria-label="Your name" placeholder="Your name"><button class="big" type="submit">Line up</button></div></form>
+    <div class="row"><button id="invite" type="button">Race a friend</button><button id="grid-back" type="button">Back to the drawing</button></div>
+    <p id="grid-toast" role="status"></p>
+  </div>
+</section>
+
+<section id="podium" aria-label="The result">
+  <div class="card">
+    <h2 id="podium-title"></h2>
+    <p id="podium-note"></p>
+    <ol id="places" class="riders"></ol>
+    <div class="row"><button id="rematch" class="big" type="button">Race again</button><button id="press" type="button">See tomorrow’s paper</button><button id="podium-back" type="button">Fix the drawing</button></div>
+  </div>
+</section>
+
+<section id="board" aria-label="Leaderboard">
+  <div class="card wide">
+    <header><h2>Leaderboard</h2><div class="row" id="spans" role="group" aria-label="Which results"><button id="span-week" type="button" aria-pressed="true">This week</button><button id="span-all" type="button" aria-pressed="false">All time</button></div><button id="board-back" type="button">Back to the drawing</button></header>
+    <div id="board-courses" role="radiogroup" aria-label="Course"></div>
+    <p id="board-note" role="status"></p>
+    <ol id="ranks" class="riders"></ol>
+  </div>
+</section>
+
+<button id="mute" type="button" aria-pressed="false">Sound on</button>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

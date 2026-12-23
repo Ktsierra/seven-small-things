@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "seven-things",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // the pages. Only /api reaches the Worker, so looking at them costs nothing
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ARENA", "class_name": "Arena" },   // one per game and course: its leaderboard and its races
+      { "name": "SHEET", "class_name": "Sheet" }    // the one endless sheet of The Long Line
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Arena", "Sheet"] }],
+  // errors are kept, requests aren't: their addresses hold looked-up names and players' secret ids
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+  // Secrets, all optional: GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (sign in with GitHub), ADMIN_KEY (tidy up)
+}

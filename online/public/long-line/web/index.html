@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Long Line</title>
+<meta name="server" content="/">
+<meta name="claude:search" content="The Long Line is one endless sheet of brightly coloured paper that everybody draws on at the same time. The only rule is that every new line has to start on a line that is already there, so it stays one connected drawing that grows from the first dot in all directions. Pick any line and follow it home, or watch the whole thing grow.">
+<meta name="description" content="One endless sheet, everybody drawing at once. Every line starts on another line.">
+<meta property="og:title" content="The Long Line"><meta property="og:description" content="One endless sheet, everybody drawing at once. Every line starts on another line."><meta name="twitter:card" content="summary_large_image">
+<!-- put your own address in front of this, or link previews will have no picture --><meta property="og:image" content="../docs/social.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffc933">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc933'/%3E%3Cpath d='M16 16c0-9 10-9 10-3M16 16c-8 3-10-7-4-9M16 16c2 7-5 11-9 7M16 16c6 2 6 8 3 11' fill='none' stroke='%2315131f' stroke-width='3.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3.6' fill='%2315131f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<main><canvas id="paper" tabindex="0" role="application" aria-label="The sheet" aria-describedby="keys"></canvas><p id="keys" class="unseen">Arrow keys move the sheet, plus and minus zoom, and H takes you home. Space tells you about the line in the middle. Enter starts a line there, the arrow keys draw it, and Enter again lifts the pen.</p></main>
+<header>
+  <h1>The Long Line</h1>
+  <p id="stats">Unrolling the paper…</p>
+</header>
+<nav aria-label="Look around">
+  <button id="home" type="button"><span class="wide">Take me home</span><span class="slim">Home</span></button>
+  <button id="grow" type="button">Watch it grow</button>
+  <button id="link" type="button"><span class="wide">Copy a link to this spot</span><span class="slim">Copy link</span></button>
+  <button id="owner" type="button" aria-expanded="false" aria-controls="reports" hidden>Reported lines</button>
+</nav>
+<div id="arrows"></div>
+<section id="desk" aria-label="Your pen">
+  <div id="card" hidden><p id="word"></p><div id="does"></div></div>
+  <div id="tank" role="meter" aria-label="Ink in your pen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span>Ink</span><i><b id="ink"></b></i></div>
+</section>
+<div id="zoom"><button id="in" type="button" aria-label="Closer">+</button><button id="out" type="button" aria-label="Further away">−</button></div>
+<section id="reports" aria-label="Reported lines" hidden></section>
+<p id="read" class="unseen" role="status"></p>
+<noscript><p id="noscript">The sheet needs JavaScript to unroll.</p></noscript>
+</body>
+</html>

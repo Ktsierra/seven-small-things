@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ugly Commits</title>
+<meta name="claude:search" content="Ugly Commits knits a year of git commits into an ugly Christmas sweater, stitch by stitch. Every motif is real data: twelve trees for the months, the contribution squares across the chest, seven reindeer for the weekdays with a red nose on the busiest, and a stripe on the sleeve for each day of the longest streak. A big red knitted jumper on a hanger against a bottle green wall, with a white care label of statistics.">
+<meta name="description" content="Your year of commits, as an ugly Christmas sweater. Every motif is real data.">
+<meta property="og:title" content="Ugly Commits"><meta property="og:description" content="Your year of commits, as an ugly Christmas sweater. Every motif is real data."><meta name="twitter:card" content="summary_large_image">
+<!-- put your own address in front of this, or link previews will have no picture --><meta property="og:image" content="docs/social.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e5a45">
+<!-- where /api is. Empty means there is no server, and the page does without --><meta name="server" content="/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e5a45'/%3E%3Cpath d='M11 6h10l8 5-3 7-3-1v10H9V17l-3 1-3-7z' fill='%23d8342a'/%3E%3Cpath d='M9 18h14v3H9z' fill='%23fff1d6'/%3E%3Cpath d='M10 13h3v3h-3zm5 0h3v3h-3zm5 0h3v3h-3z' fill='%235fca6d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gabarito:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Ugly Commits</h1>
+    <p id="lead">Your year in git, knitted into a Christmas sweater. Every motif on it is real data.</p>
+    <div class="row"><button id="mine" class="go" type="button">Knit my commits</button></div>
+  </header>
+  <div id="rack"><canvas id="sweater" role="img" tabindex="0" aria-describedby="tip"></canvas><p id="tip" role="status" hidden></p></div>
+  <aside>
+    <div id="label"></div>
+    <div class="row" id="yarns" role="group" aria-label="Wool"></div>
+    <div class="row"><button id="save" type="button">Save a picture</button><button id="film" type="button">Save a video</button><button id="chart" type="button">Knitting chart</button><button id="link" type="button">Copy a link</button></div>
+    <p id="toast" role="status"></p>
+  </aside>
+</main>
+<dialog id="ask" aria-labelledby="ask-title">
+  <h2 id="ask-title">Whose commits?</h2>
+  <div id="ways">
+    <section id="way-sign" hidden>
+      <button id="sign" class="go" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Sign in with GitHub</button>
+      <p class="small">Counts your private work too. We ask GitHub how much you did each day, give the permission straight back, and keep nothing.</p>
+    </section>
+    <section id="way-name">
+      <label for="who">Your GitHub name</label>
+      <div class="pair"><input id="who" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120"><button id="fetch" type="button">Knit it</button></div>
+      <p class="small" id="who-note">Counts what’s public on your profile. The name goes to <a href="https://github.com/grubersjoe/github-contributions-api" target="_blank" rel="noopener">an open source service</a> that looks it up.</p>
+    </section>
+    <section id="way-folder">
+      <div id="pocket">
+        <p><strong id="pocket-title">Your projects folder</strong><span id="pocket-how">Drop it here, or</span></p>
+        <button id="pick" type="button">Choose the folder</button>
+      </div>
+      <p class="small" id="folder-note">Counts every git repository in it, private ones too. It’s all read here in your browser, and nothing is sent. <span id="uploading">Your browser may call this an upload. It isn’t one.</span></p>
+      <input id="folder" type="file" webkitdirectory multiple hidden aria-label="Your projects folder">
+    </section>
+  </div>
+  <div id="busy" hidden><p id="count"></p><div id="yarn-end" role="progressbar" aria-label="Counting your commits"></div></div>
+  <div id="people" hidden><p id="people-why"></p><div class="row" id="names"></div></div>
+  <p id="wrong" role="alert"></p>
+  <div class="row"><button id="never" type="button">Never mind</button></div>
+</dialog>
+<div id="drop" popover="manual" aria-hidden="true"><p>Let go to knit it</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
