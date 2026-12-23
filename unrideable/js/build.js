@@ -7,6 +7,7 @@
 //   { frame: [[{x,y},...], ...], chain: [[{x,y},...], ...],
 //     saddle: {x,y}|null, bars: {x,y}|null, pedals: {x,y}|null }
 
+import { hyp } from './exact.js';
 export const SHEET = { w: 640, h: 400 };
 export const WHEEL_R = 82;
 export const REAR = { x: 172, y: 262 };
@@ -17,7 +18,7 @@ const CLOSE = 30;               // a loose end this near another tube was meant 
 const AXLE = 26;                // pedals this near a hub sit on its axle, like in 1863
 const WELD = 17;                // how close two tubes must pass to be welded together
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a, b) => hyp(a.x - b.x, a.y - b.y);
 
 // ---------------------------------------------------------------- strokes
 
@@ -227,7 +228,7 @@ export function steering(frame) {
   for (let guard = 0; guard < 40; guard++) {
     const opts = nb(at).filter(n => !column.includes(n)).map(n => {
       const v = { x: J[n].x - J[at].x, y: J[n].y - J[at].y };
-      const l = Math.hypot(v.x, v.y) || 1;
+      const l = hyp(v.x, v.y) || 1;
       v.x /= l; v.y /= l;
       const straight = dir ? v.x * dir.x + v.y * dir.y : -v.y + (n === bars ? 0.2 : 0);
       return { n, v, straight };

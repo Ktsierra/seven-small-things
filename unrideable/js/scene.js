@@ -1,5 +1,6 @@
 // Draws the ride: mountains, road, crowd, the bicycle as drawn, and its rider.
-import { PPM, LANDMARKS, FINISH_M, HAIRPIN_M, groundY, cliffY, EDGE_X } from './stage.js';
+import { PPM } from './stage.js';
+import { WORLDS, hash } from './worlds.js';
 import { WHEEL_R } from './build.js';
 
 export const C = {
@@ -7,15 +8,16 @@ export const C = {
   celeste: '#63cfc0', celesteDark: '#2f9d92', red: '#e5322d', yellow: '#ffd02e', road: '#4a4478',
 };
 const TAU = Math.PI * 2;
-const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
+/** Jerseys for a race. Yours is always the yellow one. */
+export const KITS = ['#e5322d', '#fffdfb', '#3a7be0', '#ff8b3d', '#63cfc0', '#b06be0', '#ff8fb0'].map((c, i) => ({ c, n: String([7, 21, 88, 13, 42, 5, 101][i]) }));
 export class Scene {
   constructor(canvas) {
     this.cv = canvas;
     this.g = canvas.getContext('2d');
     this.cam = { x: 0, y: 0, z: 1, shake: 0 };
     this.limbs = null;
-    this.bits = [];
+    this.bits = []; this.ghosts = [];
   }
 
   resize() {
@@ -25,7 +27,7 @@ export class Scene {
   }
 
   begin(ride) {
-    this.ride = ride;
+    this.ride = ride; this.course = ride.course; this.look = WORLDS[ride.course.id];
     this.limbs = null;
     this.bits = [];
     this.cheer = 0;
@@ -41,7 +43,7 @@ export class Scene {
   }
 
   follow(dt) {
-    const { hip } = this.ride, c = this.cam;
+    const { hip } = this.focus || this.ride, c = this.cam;
     const lead = this.w / c.z * 0.12;
     c.x += (hip.x + lead - c.x) * Math.min(1, dt * 6);
     c.y += (hip.y + 34 - c.y) * Math.min(1, dt * 5);
@@ -53,102 +55,74 @@ export class Scene {
   draw(dt) {
     const { g, w, h, d, cam } = this;
     g.setTransform(d, 0, 0, d, 0, 0);
-    g.fillStyle = C.rosa; g.fillRect(0, 0, w, h);
-    this.sky();
+    g.lineCap = 'butt'; g.fillStyle = this.look.sky; g.fillRect(0, 0, w, h);
+    this.look.back(this);
     const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
     g.setTransform(d * cam.z, 0, 0, d * cam.z, d * (w / 2 - cam.x * cam.z + sx), d * (h * 0.54 - cam.y * cam.z + sy));
     const half = w / 2 / cam.z + 120;
     this.x0 = cam.x - half; this.x1 = cam.x + half;
+    if (this.look.sea) this.water();
     this.crowd();
     this.furniture();
     this.road();
-    if (this.ghost) this.haunt(dt);
+    if (this.ghosts.length) this.haunt(dt);
     this.bike(dt);
     this.debris(dt);
+    if (this.look.front) { g.setTransform(d, 0, 0, d, 0, 0); this.look.front(this); }
   }
 
-  sky() {
-    const { g, w, h, cam } = this;
-    // sun
-    g.fillStyle = C.pale; g.beginPath(); g.arc(w * 0.76, h * 0.24, Math.min(w, h) * 0.12, 0, TAU); g.fill();
-    const layer = (par, base, amp, step, fill, snow) => {
-      const off = cam.x * par;
-      const y = h * base - cam.y * par * 0.35;
-      const i0 = Math.floor(off / step) - 1, i1 = Math.ceil((off + w) / step) + 1;
-      const peak = i => ({ x: i * step - off + (hash(i + par * 99) - 0.5) * step * 0.5, y: y - amp * (0.45 + 0.55 * hash(i * 3.7 + par * 50)) });
-      g.fillStyle = fill;
-      for (let i = i0; i <= i1; i++) {
-        const p = peak(i), wide = step * 0.95;
-        g.beginPath(); g.moveTo(p.x - wide, h + 10); g.lineTo(p.x - wide, y + amp * 0.35); g.lineTo(p.x, p.y); g.lineTo(p.x + wide, y + amp * 0.35); g.lineTo(p.x + wide, h + 10); g.fill();
-      }
-      if (snow) {
-        g.fillStyle = C.white;
-        for (let i = i0; i <= i1; i++) {
-          const p = peak(i), wide = step * 0.95, fall = y + amp * 0.35 - p.y, k = 0.27;
-          g.beginPath(); g.moveTo(p.x, p.y);
-          g.lineTo(p.x + wide * k, p.y + fall * k); g.lineTo(p.x + wide * k * 0.45, p.y + fall * k * 0.8);
-          g.lineTo(p.x + wide * 0.05, p.y + fall * k * 1.25); g.lineTo(p.x - wide * k * 0.4, p.y + fall * k * 0.78);
-          g.lineTo(p.x - wide * k, p.y + fall * k); g.fill();
-        }
-      }
-    };
-    layer(0.05, 0.62, h * 0.34, 260, '#f293a8', true);
-    layer(0.12, 0.74, h * 0.2, 210, '#e97993', false);
-    // pines
-    const off = cam.x * 0.3, y = h * 0.82 - cam.y * 0.1;
-    g.fillStyle = '#cf5f80';
-    g.fillRect(0, y, w, h);
-    for (let i = Math.floor(off / 46) - 1; i < (off + w) / 46 + 1; i++) {
-      const s = 26 + hash(i) * 44, x = i * 46 - off + hash(i + 7) * 30;
-      g.beginPath(); g.moveTo(x - s * 0.34, y + 4); g.lineTo(x, y - s); g.lineTo(x + s * 0.34, y + 4); g.fill();
-    }
+  // the harbour, visible wherever the quay isn't
+  water() {
+    const { g, course: K, x0, x1 } = this, t = performance.now() / 700, bottom = this.cam.y + this.h / this.cam.z + 200;
+    g.fillStyle = this.look.sea; g.beginPath(); g.moveTo(x0, bottom); for (let x = x0; x <= x1 + 12; x += 12) g.lineTo(x, K.sea + 30 + Math.sin(x / 34 + t) * 5); g.lineTo(x1 + 12, bottom); g.fill();
+    g.strokeStyle = C.white; g.lineWidth = 3; for (let k = 0; k < 3; k++) { g.globalAlpha = 0.5 - k * 0.14; g.beginPath(); for (let x = x0; x <= x1 + 12; x += 12) { const y = K.sea + 34 + k * 26 + Math.sin(x / (34 + k * 9) + t * (1 - k * 0.2)) * 5; x === x0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); } g.globalAlpha = 1;
   }
 
   road() {
-    const { g, ride } = this;
-    const G = ride.offroad ? cliffY : groundY;
+    const { g, ride, course: K, look: L } = this, G = ride.offroad ? K.cliff : K.ground, gap = x => K.gaps?.some(([a, b]) => x > a * PPM && x < b * PPM);
     const x0 = this.x0, x1 = this.x1;
     const bottom = this.cam.y + this.h / this.cam.z + 200;
-    const trace = o => { g.beginPath(); g.moveTo(x0, G(x0) + o); for (let x = x0; x <= x1 + 8; x += 8) g.lineTo(x, G(x) + o); };
+    const trace = o => { g.beginPath(); g.moveTo(x0, G(x0) + o); for (let x = x0; x <= x1 + 8; x += 4) g.lineTo(x, G(x) + o); };
     trace(0); g.lineTo(x1 + 8, bottom); g.lineTo(x0, bottom); g.closePath();
-    g.fillStyle = C.white; g.fill();
+    g.save(); if (K.gaps) { const p = new Path2D(); let from = x0 - 20; for (const [a, b] of K.gaps) { p.rect(from, -1e4, a * PPM - from, 3e4); from = b * PPM; } p.rect(from, -1e4, Math.max(0, x1 + 20 - from), 3e4); g.clip(p); trace(0); g.lineTo(x1 + 8, bottom); g.lineTo(x0, bottom); g.closePath(); }        // no quay between the quays
+    g.fillStyle = L.top; g.fill();
     // stage-profile shading, like the altitude charts in the paper
     g.save(); g.clip();
-    g.fillStyle = C.celeste;
+    g.fillStyle = L.body;
     trace(34); g.lineTo(x1 + 8, bottom); g.lineTo(x0, bottom); g.closePath(); g.fill();
-    g.fillStyle = C.celesteDark;
+    g.fillStyle = L.shade;
     for (let x = Math.floor(x0 / 40) * 40; x < x1; x += 40) { g.globalAlpha = 0.28; g.fillRect(x, G(x) + 34, 14, bottom); }
     g.globalAlpha = 1;
     g.restore();
     // asphalt edge and cobbles
-    g.lineWidth = 9; g.strokeStyle = C.ink; g.lineJoin = 'round'; trace(4); g.stroke();
-    for (let x = Math.max(24 * PPM, Math.floor(x0 / 22) * 22); x < Math.min(40 * PPM, x1); x += 22) {
+    g.lineWidth = 9; g.strokeStyle = C.ink; g.lineJoin = 'round'; trace(4); g.stroke(); g.restore();
+    for (const [a, b] of K.stones) for (let x = Math.max(a * PPM, Math.floor(x0 / 22) * 22); x < Math.min(b * PPM, x1); x += 22) {
       g.fillStyle = C.ink; g.beginPath(); g.roundRect(x, G(x) - 2, 17, 13, 5); g.fill();
       g.fillStyle = '#8d86b8'; g.beginPath(); g.roundRect(x + 2, G(x), 13, 6, 3); g.fill();
     }
     // kilometre posts, in metres because let's be realistic
     g.textAlign = 'center';
-    for (let m = Math.max(0, Math.ceil(x0 / PPM / 10) * 10); m <= Math.min(FINISH_M, x1 / PPM); m += 10) {
-      const x = m * PPM; if (ride.offroad && x > EDGE_X) break;
-      g.fillStyle = C.ink; g.font = '800 26px "Sofia Sans Extra Condensed", sans-serif'; g.fillText(m + ' m', x, G(x) + 68);
+    for (let m = Math.max(0, Math.ceil(x0 / PPM / 10) * 10); m <= Math.min(K.finish, x1 / PPM); m += 10) {
+      const x = m * PPM; if (ride.offroad && x > K.edge) break; if (gap(x)) continue;
+      g.fillStyle = L.post; g.font = '800 26px "Sofia Sans Extra Condensed", sans-serif'; g.fillText(m + ' m', x, G(x) + 68);
     }
   }
 
   crowd() {
-    const { g, ride } = this;
-    const G = ride.offroad ? cliffY : groundY;
+    const { g, ride, course: K, look: L } = this;
+    const G = ride.offroad ? K.cliff : K.ground;
     const near = ride.hip.x, t = performance.now() / 1000;
     const colors = [C.white, C.yellow, C.celeste, C.red, C.pale, C.ink];
     for (let i = Math.floor(this.x0 / 34); i * 34 < this.x1; i++) {
       const m = (i * 34) / PPM;
-      const dense = m < 14 || (m > 60 && m < 82) || (m > 116 && m < 134) || m > 146;
-      if (m < -4 || m > 176 || hash(i * 1.7) > (dense ? 0.85 : 0.25)) continue;
+      const dense = K.cheer.some(([a, b]) => m > a && m < b);
+      if (m < -4 || m > K.finish + 16 || K.gaps?.some(([a, b]) => m > a - 0.5 && m < b + 0.5) || hash(i * 1.7) > (dense ? 0.85 : 0.25)) continue;
       const x = i * 34 + hash(i) * 20;
-      if (ride.offroad && x > EDGE_X - 20) continue;
+      if (ride.offroad && x > K.edge - 20) continue;
       const close = Math.max(0, 1 - Math.abs(x - near) / 420);
       const hop = close * Math.abs(Math.sin(t * 9 + i)) * 16;
       const s = 0.8 + hash(i + 3) * 0.35, y = G(x) - 2 - hop;
-      const col = colors[Math.floor(hash(i + 11) * colors.length)];
+      const col = L.suits ? C.white : colors[Math.floor(hash(i + 11) * colors.length)];
       g.fillStyle = C.ink; g.fillRect(x - 6 * s, y - 24 * s, 4 * s, 24 * s + hop); g.fillRect(x + 2 * s, y - 24 * s, 4 * s, 24 * s + hop);
       g.fillStyle = col; g.beginPath(); g.roundRect(x - 10 * s, y - 56 * s, 20 * s, 36 * s, 8 * s); g.fill();
       g.strokeStyle = col; g.lineWidth = 5 * s; g.lineCap = 'round';
@@ -156,6 +130,8 @@ export class Scene {
       g.beginPath(); g.moveTo(x - 8 * s, y - 50 * s); g.lineTo(x - 17 * s, y + (up - 48) * s); g.moveTo(x + 8 * s, y - 50 * s); g.lineTo(x + 17 * s, y + (up - 48) * s); g.stroke();
       g.fillStyle = ['#f2c49b', '#8a5a3c', '#d99a6c', '#5d3a28'][Math.floor(hash(i + 5) * 4)];
       g.beginPath(); g.arc(x, y - 66 * s, 9 * s, 0, TAU); g.fill();
+      if (L.suits) { g.fillStyle = C.white; g.beginPath(); g.arc(x, y - 66 * s, 13 * s, 0, TAU); g.fill(); g.fillStyle = hash(i + 2) > 0.5 ? C.yellow : C.celeste; g.beginPath(); g.ellipse(x + 2 * s, y - 66 * s, 8 * s, 7 * s, 0, 0, TAU); g.fill(); g.fillStyle = C.ink; g.fillRect(x - 4 * s, y - 44 * s, 8 * s, 5 * s); }
+      if (L.umbrellas && hash(i + 31) > 0.5) { const uy = y + (up - 58) * s - 26 * s; g.strokeStyle = C.ink; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + 17 * s, y + (up - 46) * s); g.lineTo(x + 17 * s, uy); g.stroke(); g.fillStyle = colors[Math.floor(hash(i + 13) * 6)]; g.beginPath(); g.arc(x + 17 * s, uy + 4 * s, 27 * s, Math.PI, 0); g.fill(); continue; }
       if (hash(i + 21) > 0.72) {
         g.strokeStyle = C.ink; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + 17 * s, y + (up - 40) * s); g.lineTo(x + 17 * s, y - 128 * s); g.stroke();
         g.fillStyle = hash(i) > 0.5 ? C.red : C.yellow;
@@ -166,7 +142,7 @@ export class Scene {
   }
 
   furniture() {
-    const { g, ride } = this;
+    const { g, ride, course: K } = this, groundY = K.ground, EDGE_X = K.edge;
     const arch = (m, text, fill, ink) => {
       const x = m * PPM, y = groundY(x);
       if (x < this.x0 - 300 || x > this.x1 + 300 || (ride.offroad && x > EDGE_X)) return;
@@ -176,9 +152,9 @@ export class Scene {
       g.fillStyle = ink; g.textAlign = 'center'; g.font = '900 64px "Sofia Sans Extra Condensed", sans-serif'; g.fillText(text, x, y - 332);
     };
     arch(0.2, 'PARTENZA', C.ink, C.white);
-    arch(FINISH_M, 'ARRIVO', C.red, C.white);
+    arch(K.finish, 'ARRIVO', C.red, C.white); this.look.props?.(this);
     // hairpin: chevrons, and a parapet that will not help
-    const hx = HAIRPIN_M * PPM, hy = groundY(hx);
+    const hx = (K.hairpin || -999) * PPM;
     if (hx > this.x0 - 300 && hx < this.x1 + 300) {
       for (let i = 0; i < 3; i++) {
         const x = hx + 60 + i * 66, y = groundY(x) - 70;
@@ -188,24 +164,25 @@ export class Scene {
       }
     }
     // landmark names set vertically, as on a stage profile
-    for (const l of LANDMARKS) {
-      const x = l.m * PPM, y = groundY(x);
-      if (l.m === FINISH_M || x < this.x0 - 50 || x > this.x1 + 50 || (ride.offroad && x > EDGE_X)) continue;
-      g.strokeStyle = C.ink; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 292); g.stroke();
+    for (const [m, name] of K.marks) {
+      const x = m * PPM, y = groundY(x);
+      if (x < this.x0 - 50 || x > this.x1 + 50 || (ride.offroad && x > EDGE_X)) continue;
+      g.strokeStyle = this.look.mark || C.ink; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 292); g.stroke();
       g.save(); g.translate(x + 9, y - 110); g.rotate(-Math.PI / 2);
-      g.fillStyle = C.ink; g.textAlign = 'left'; g.font = '800 38px "Sofia Sans Extra Condensed", sans-serif'; g.fillText(l.name, 0, 26); g.restore();
+      g.fillStyle = this.look.mark || C.ink; g.textAlign = 'left'; g.font = '800 38px "Sofia Sans Extra Condensed", sans-serif'; g.fillText(name, 0, 26); g.restore();
     }
   }
 
   // ------------------------------------------------------------------ bicycle
-  /** The other rider. Painted on a sheet of its own first, or every tube would show through the next. */
+  /** The other riders. Painted on a sheet of their own first, or every tube would show through the next. */
   haunt(dt) {
-    const { g, cv, d, ghost, ride, limbs } = this, s = (this.veil ||= document.createElement('canvas')); if (s.width !== cv.width || s.height !== cv.height) { s.width = cv.width; s.height = cv.height; }
-    const v = s.getContext('2d'); v.setTransform(1, 0, 0, 1, 0, 0); v.clearRect(0, 0, s.width, s.height); v.setTransform(g.getTransform());
-    this.g = v; this.ride = ghost.ride; this.limbs = ghost.limbs; this.bike(dt); ghost.limbs = this.limbs; this.g = g; this.ride = ride; this.limbs = limbs;
+    const { g, cv, ghosts, ride, limbs } = this, s = (this.veil ||= document.createElement('canvas')); if (s.width !== cv.width || s.height !== cv.height) { s.width = cv.width; s.height = cv.height; }
+    const v = s.getContext('2d'), near = ghosts.filter(o => o.ride.hip.x > this.x0 - 200 && o.ride.hip.x < this.x1 + 200); v.setTransform(1, 0, 0, 1, 0, 0); v.clearRect(0, 0, s.width, s.height); v.setTransform(g.getTransform());
+    this.g = v; for (const o of near) { this.ride = o.ride; this.limbs = o.limbs; this.bike(dt); o.limbs = this.limbs; } this.g = g; this.ride = ride; this.limbs = limbs;
     v.setTransform(1, 0, 0, 1, 0, 0); v.globalCompositeOperation = 'source-atop'; v.fillStyle = '#fffdfb8c'; v.fillRect(0, 0, s.width, s.height); v.globalCompositeOperation = 'source-over';
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.72; g.drawImage(s, 0, 0); g.restore();
-    const { head } = ghost.ride; g.fillStyle = C.white; g.textAlign = 'center'; g.font = '900 30px "Sofia Sans Extra Condensed", sans-serif'; g.fillText('Theirs', head.x, head.y - 34); void d;
+    g.strokeStyle = C.ink; g.lineWidth = 5; g.lineJoin = 'round'; g.textAlign = 'center'; g.font = '900 28px "Sofia Sans Extra Condensed", sans-serif';
+    const row = []; for (const o of near) { const { head } = o.ride; let y = head.y - 34; while (row.some(r => Math.abs(r[0] - head.x) < 74 && Math.abs(r[1] - y) < 26)) y -= 28; row.push([head.x, y]); g.strokeText(o.name, head.x, y); g.fillStyle = o.ride.kit?.c || C.white; g.fillText(o.name, head.x, y); }        // names stack up instead of piling on each other
   }
   bike(dt) {
     const { g, ride } = this;
@@ -253,12 +230,12 @@ export class Scene {
     limb(chest, L.h1, 44, 46, -1, 8, '#c98a5e');
     // torso
     g.strokeStyle = C.ink; g.lineCap = 'round'; g.lineWidth = 34; g.beginPath(); g.moveTo(hip.x, hip.y - 4); g.lineTo(chest.x, chest.y); g.stroke();
-    g.strokeStyle = C.yellow; g.lineWidth = 28; g.stroke();
+    g.strokeStyle = ride.kit?.c || C.yellow; g.lineWidth = 28; g.stroke();
     g.strokeStyle = C.ink; g.lineWidth = 27; g.beginPath(); g.moveTo(hip.x, hip.y - 2); g.lineTo(hip.x + (chest.x - hip.x) * 0.12, hip.y + (chest.y - hip.y) * 0.12); g.stroke();
     // race number
     const a = Math.atan2(chest.y - hip.y, chest.x - hip.x);
     g.save(); g.translate((hip.x + chest.x) / 2, (hip.y + chest.y) / 2); g.rotate(a);
-    g.fillStyle = C.white; g.fillRect(-12, -9, 24, 18); g.fillStyle = C.ink; g.textAlign = 'center'; g.font = '900 19px "Sofia Sans Extra Condensed", sans-serif'; g.rotate(Math.PI / 2); g.fillText('63', 0, 7); g.restore();
+    g.fillStyle = C.white; g.fillRect(-12, -9, 24, 18); g.fillStyle = C.ink; g.textAlign = 'center'; g.font = '900 19px "Sofia Sans Extra Condensed", sans-serif'; g.rotate(Math.PI / 2); g.fillText(ride.kit?.n || '63', 0, 7); g.restore();
     limb(hip, L.f0, 62, 64, 1, 12, skin, C.white);
     limb(chest, L.h0, 44, 46, -1, 9, skin);
     // head: helmet, and a face with one opinion

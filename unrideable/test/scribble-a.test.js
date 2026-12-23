@@ -12,7 +12,7 @@ test('physics never explodes, whatever people scribble', () => {
       chain: rnd() < 0.5 ? [] : [[pt(), pt(), pt()]],
       saddle: rnd() < 0.8 ? pt() : null, bars: rnd() < 0.8 ? pt() : null, pedals: rnd() < 0.8 ? pt() : null,
     };
-    const r = simulate(d, 25);
+    const r = simulate(d, ['stage', 'pave', 'muro', 'scale', 'porto', 'luna'][i % 6], 25);
     for (const n of r.nodes) {
       assert.ok(Number.isFinite(n.x + n.y + n.vx + n.vy), `scribble ${i} produced NaN`);
       assert.ok(Math.hypot(n.vx, n.vy) < 6000, `scribble ${i} exploded: ${Math.hypot(n.vx, n.vy).toFixed(0)}`);

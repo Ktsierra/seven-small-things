@@ -7,13 +7,15 @@
 // (Bending can't be a distance between every second particle: that has zero
 // stiffness exactly when the tube is straight, and every frame sags like rope.)
 import { SPACING, WHEEL_R, REAR, FRONT, analyse } from './build.js';
-import { groundY, cliffY, normal, PPM, HAIRPIN_M, FINISH_M, EDGE_X } from './stage.js';
+import { COURSES, PPM } from './stage.js';
+import { hyp, sine, cosine, angle } from './exact.js';
 
 export const DT = 1 / 60;
 const SUB = 20;
 const ITER = 2;
 const GRAVITY = 900;
 const START_X = -3.3 * PPM;
+const RIM = [-3, -2, -1, 0, 1, 2, 3].map(k => [sine(k * 0.2), cosine(k * 0.2)]);   // where on its edge a wheel is asked whether it touches
 
 const RIDER = 10.8;               // rider mass; loads are measured in rider weights
 const UNIT = 1 / (GRAVITY * RIDER);
@@ -23,22 +25,13 @@ export const STEEL = {
   weld: 24,      // same for a brazed corner
   snap: 60,      // pull that tears a tube apart
 };
+const AIR = 0.0036;               // how much the wind takes, for somebody sitting straight up
 const TYRE = 0.07;               // share of a dent pushed back per substep: air, not steel
 const PULL = (DT / SUB) ** 2 * GRAVITY * RIDER;  // one rider weight, as a per-substep impulse
-const hyp = Math.hypot;
-
-// A tube can only push back so hard. Ask for more and it gives you its limit.
-function cap(c, f, max) {
-  const total = Math.max(-max, Math.min(max, c.f + f));
-  const allowed = total - c.f;
-  if (total !== c.f + f) c.flows = true;
-  c.f = total;
-  return allowed;
-}
 
 export class Ride {
-  constructor(drawing) {
-    this.drawing = drawing;
+  constructor(drawing, course = 'stage') {
+    this.drawing = drawing; this.course = COURSES[course]; this.g = GRAVITY * this.course.g;
     this.report = analyse(drawing);
     this.nodes = [];
     this.links = [];
@@ -47,7 +40,7 @@ export class Ride {
     this.events = [];
     this.over = false;
     this.offroad = false;
-    this.ground = groundY;
+    this.ground = this.course.ground;
     this.snaps = 0;
     this.maxBend = 0;
     this.maxM = 0;
@@ -82,7 +75,7 @@ export class Ride {
 
   #frame() {
     const { frame } = this.report;
-    const ground = groundY(START_X);
+    const ground = this.ground(START_X);
     const dx = START_X - REAR.x, dy = ground - (REAR.y + WHEEL_R) - 2;
     this.origin = { dx, dy };
     const at = p => [p.x + dx, p.y + dy];
@@ -119,7 +112,7 @@ export class Ride {
     // angular neighbours are tied, one constraint per corner; tying every pair
     // makes the welds fight each other the moment one of them yields.
     for (const [joint, list] of near) {
-      const fan = [...new Set(list)].map(n => ({ n, a: Math.atan2(n.y - joint.y, n.x - joint.x) })).sort((p, q) => p.a - q.a);
+      const fan = [...new Set(list)].map(n => ({ n, a: angle(n.y - joint.y, n.x - joint.x) })).sort((p, q) => p.a - q.a);
       if (fan.length < 2) continue;
       const corners = fan.map((p, i) => {
         const q = fan[(i + 1) % fan.length];
@@ -187,190 +180,149 @@ export class Ride {
     this.say('fall');
   }
 
+  // The inner loop runs 1,200 times a second for every rider in a race, so its numbers live
+  // in flat arrays. The objects everything else looks at are brought up to date once a step.
+  #flat() {
+    const N = this.nodes, L = this.links, B = this.bends, f = (list, k) => Float64Array.from(list, k), i = (list, k) => Int32Array.from(list, k); N.forEach((n, k) => { n.i = k; });
+    this.F = {
+      X: f(N, n => n.x), Y: f(N, n => n.y), PX: f(N, n => n.x), PY: f(N, n => n.y), VX: f(N, n => n.vx), VY: f(N, n => n.vy), W: f(N, n => n.w), R: f(N, n => n.r), on: new Uint8Array(N.length), NX: new Float64Array(N.length), NY: new Float64Array(N.length),
+      la: i(L, l => l.a.i), lb: i(L, l => l.b.i), rest: f(L, l => l.rest), stiff: f(L, l => l.stiff), most: f(L, l => l.yield * PULL), slack: f(L, l => l.slack || 0), lf: new Float64Array(L.length), ls: new Float64Array(L.length), ld: new Uint8Array(L.length), lw: new Uint8Array(L.length),
+      ba: i(B, t => t.a.i), bb: i(B, t => t.b.i), bc: i(B, t => t.c.i), bs: f(B, t => t.s), br: f(B, t => t.rest), bk: f(B, t => t.stiff), bm: f(B, t => (t.yield * 100 * PULL) / t.size), size: f(B, t => t.size), bf: new Float64Array(B.length), bt: new Float64Array(B.length), bd: new Uint8Array(B.length), bw: new Uint8Array(B.length),
+    };
+  }
+
   #drive(h) {
-    const { drive } = this.report;
+    const { drive } = this.report, { VX } = this.F;
     let target = null;
     if (this.riding && this.legs && !this.pedals.loose && !this.chainOff) {
       if (drive === 'rear' || drive === 'both') target = this.rear;
       else if (drive === 'front') target = this.front;
     }
-    const v = (this.rear.vx + this.front.vx) / 2;
+    const v = (VX[this.rear.i] + VX[this.front.i]) / 2;
     if (target) {
-      const goal = 520;
-      const torque = Math.max(0, Math.min(1, (goal - v) / 160)) * 85;
+      const goal = this.course.pace;
+      const torque = Math.max(0, Math.min(1, (goal - v) / 160)) * 85 * this.course.push;
       if (target.om * WHEEL_R < goal * 1.5) target.om += torque * h * 1.4;
     }
     // the starter gives everyone the same shove
-    if (this.time < 1.2 && v < 230) for (const n of this.nodes) n.vx += 210 * h;
+    if (this.time < 1.2 && v < 230) for (let i = 0; i < VX.length; i++) VX[i] += 210 * h;
     if (this.chainOff) this.front.om *= 1 - 14 * h;   // a loose chain wraps itself round the hub
     this.pedalling = !!target;
     this.crank += (target ? target.om * 0.42 : this.riding && this.legs ? 7 : 0) * h;
   }
 
-  #collide(n) {
-    const G = this.ground;
-    let pen = 0, N = null;
-    if (n.wheel) {
-      n.grounded = false;
-      if (n.y + n.r + 14 < G(n.x)) return;
-      // a wheel touches wherever its rim is deepest, not just at the bottom
-      for (let k = -3; k <= 3; k++) {
-        const t = k * 0.2, sx = Math.sin(t), sy = Math.cos(t);
-        const p = n.y + n.r * sy - G(n.x + n.r * sx);
-        const M = normal(n.x + n.r * sx, G);
-        const depth = p * -M.y;
-        if (depth > pen) { pen = depth; N = M; }
-      }
-      if (!N) return;
-      n.grounded = true;
-      pen *= TYRE;
-    } else {
-      pen = (n.y - G(n.x)) * 0.98 + n.r;
-      if (pen <= 0) return;
-      N = normal(n.x, G);
+  #touchWheel(n) {
+    const { X, Y, R, on, NX, NY } = this.F, G = this.ground, i = n.i, x0 = X[i], y0 = Y[i], r = R[i]; n.grounded = false;
+    if (y0 + r + 14 < G(x0)) return;
+    // a wheel touches wherever its rim is deepest, not just at the bottom
+    let pen = 0, nx = 0, ny = 0;
+    for (let k = 0; k < 7; k++) {
+      const x = x0 + r * RIM[k][0], p = y0 + r * RIM[k][1] - G(x);
+      if (p <= pen) continue;                         // a slope can only make it shallower
+      const s = (G(x + 3) - G(x - 3)) / 6, l = Math.sqrt(s * s + 1), depth = p / l;
+      if (depth > pen) { pen = depth; nx = s / l; ny = -1 / l; }
     }
-    n.x += N.x * pen; n.y += N.y * pen;
-    n.contact = N;
-  }
-
-  #friction(n) {
-    const N = n.contact;
-    if (!N) return;
-    n.contact = null;
-    const T = { x: -N.y, y: N.x };
-    const vt = n.vx * T.x + n.vy * T.y;
-    const vn = n.vx * N.x + n.vy * N.y;
-    if (vn < 0) { n.vx -= N.x * vn; n.vy -= N.y * vn; }
-    if (n.wheel) {
-      // rubber: rim speed and road speed pull each other together
-      const slip = vt - n.om * n.r;
-      const grip = 0.09;
-      n.vx -= T.x * slip * grip; n.vy -= T.y * slip * grip;
-      n.om += (slip * 0.35) / n.r;
-      n.om *= 0.99995;
-    } else {
-      const f = Math.min(1, 0.06);
-      n.vx -= T.x * vt * f; n.vy -= T.y * vt * f;
-    }
-  }
-
-  #solve(l) {
-    if (l.dead) return;
-    const { a, b } = l;
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const d = hyp(dx, dy) || 1e-6;
-    let err = d - l.rest;
-    if (l.slack) err = err > l.slack ? err - l.slack : err < -l.slack ? err + l.slack : 0;
-    const w = a.w + b.w;
-    let f = (err * l.stiff) / w;      // constraint impulse: how hard the tube is pulling
-    if (l.yield < Infinity) f = cap(l, f, l.yield * PULL);
-    l.sum += f;
-    const k = f / d;
-    a.x += dx * k * a.w; a.y += dy * k * a.w;
-    b.x -= dx * k * b.w; b.y -= dy * k * b.w;
-  }
-
-  #solveBend(t) {
-    if (t.dead) return;
-    const { a, b, c, s } = t;
-    const dx = c.x - a.x, dy = c.y - a.y, l = hyp(dx, dy) || 1e-6;
-    const nx = -dy / l, ny = dx / l;
-    const e = (b.x - a.x) * nx + (b.y - a.y) * ny - t.rest;
-    const u = 1 - s;
-    const k = cap(t, (e * t.stiff) / (b.w + u * u * a.w + s * s * c.w), (t.yield * 100 * PULL) / t.size);
-    t.sum += k * t.size;              // ... and here, the bending moment
-    b.x -= nx * k * b.w; b.y -= ny * k * b.w;
-    a.x += nx * k * u * a.w; a.y += ny * k * u * a.w;
-    c.x += nx * k * s * c.w; c.y += ny * k * s * c.w;
+    if (!pen) return;
+    n.grounded = true; pen *= TYRE; X[i] = x0 + nx * pen; Y[i] = y0 + ny * pen; on[i] = 1; NX[i] = nx; NY[i] = ny;
   }
 
   // Whatever the capped tubes could not resist becomes their new shape. (Return
   // mapping. Nudging the rest shape by hand from last frame's load overshoots,
   // because steel at yield is only 0.01 units away from steel at rest.)
   #flow() {
-    for (const l of this.links) {
-      if (!l.flows || l.dead) continue;
-      l.flows = false;
-      const d = hyp(l.b.x - l.a.x, l.b.y - l.a.y);
-      l.bent = (l.bent || 0) + Math.abs(d - l.rest) / l.rest;
-      l.rest = Math.max(4, d);
+    const { X, Y, la, lb, rest, lw, ba, bb, bc, bs, br, bw } = this.F;
+    for (let i = 0; i < lw.length; i++) if (lw[i]) {
+      lw[i] = 0; const l = this.links[i]; if (l.dead) continue;
+      const dx = X[lb[i]] - X[la[i]], dy = Y[lb[i]] - Y[la[i]], d = Math.sqrt(dx * dx + dy * dy);
+      l.bent = (l.bent || 0) + Math.abs(d - rest[i]) / rest[i]; rest[i] = Math.max(4, d);
     }
-    for (const t of this.bends) {
-      if (!t.flows || t.dead) continue;
-      t.flows = false;
-      const { a, b, c } = t;
-      const dx = c.x - a.x, dy = c.y - a.y, d = hyp(dx, dy) || 1e-6;
-      const now = ((b.x - a.x) * -dy + (b.y - a.y) * dx) / d;
-      t.bent += Math.abs(now - t.rest) / t.size;
-      t.rest = now;
-      t.s = Math.max(0, Math.min(1, ((b.x - a.x) * dx + (b.y - a.y) * dy) / (d * d)));
-    }
-  }
-
-  // Internal friction of the metal. Only removes motion that deforms the frame, so
-  // the bike still rolls and tumbles freely, but it can't ring like a tuning fork.
-  #damp() {
-    for (const l of this.links) {
-      if (l.dead) continue;
-      const { a, b } = l;
-      const dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy) || 1e-6;
-      const nx = dx / d, ny = dy / d;
-      const k = (((b.vx - a.vx) * nx + (b.vy - a.vy) * ny) * 0.25) / (a.w + b.w);
-      a.vx += nx * k * a.w; a.vy += ny * k * a.w;
-      b.vx -= nx * k * b.w; b.vy -= ny * k * b.w;
-    }
-    for (const t of this.bends) {
-      if (t.dead) continue;
-      const { a, b, c, s } = t, u = 1 - s;
-      const dx = c.x - a.x, dy = c.y - a.y, d = hyp(dx, dy) || 1e-6;
-      const nx = -dy / d, ny = dx / d;
-      const rate = (b.vx - u * a.vx - s * c.vx) * nx + (b.vy - u * a.vy - s * c.vy) * ny;
-      const k = (rate * 0.35) / (b.w + u * u * a.w + s * s * c.w);
-      b.vx -= nx * k * b.w; b.vy -= ny * k * b.w;
-      a.vx += nx * k * u * a.w; a.vy += ny * k * u * a.w;
-      c.vx += nx * k * s * c.w; c.vy += ny * k * s * c.w;
+    for (let i = 0; i < bw.length; i++) if (bw[i]) {
+      bw[i] = 0; const t = this.bends[i]; if (t.dead) continue;
+      const a = ba[i], b = bb[i], c = bc[i], dx = X[c] - X[a], dy = Y[c] - Y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+      const now = ((X[b] - X[a]) * -dy + (Y[b] - Y[a]) * dx) / d;
+      t.bent += Math.abs(now - br[i]) / t.size; br[i] = now;
+      bs[i] = Math.max(0, Math.min(1, ((X[b] - X[a]) * dx + (Y[b] - Y[a]) * dy) / (d * d)));
     }
   }
 
   step() {
     if (this.over) return;
-    const h = DT / SUB;
-    this.time += DT;
-    for (const l of this.links) l.sum = 0;
-    for (const t of this.bends) t.sum = 0;
-    for (let s = 0; s < SUB; s++) {
+    if (!this.F) this.#flat();
+    const h = DT / SUB, fall = this.g * h, damp = 1 - 0.02 * h, G = this.ground, { wheels } = this;
+    const { X, Y, PX, PY, VX, VY, W, R, on, NX, NY, la, lb, rest, stiff, most, slack, lf, ls, ld, lw, ba, bb, bc, bs, br, bk, bm, size, bf, bt, bd, bw } = this.F, n = X.length, m = la.length, q = ba.length;
+    this.time += DT; ls.fill(0); bt.fill(0);
+    // air: a rider bolt upright is a sail, one bent over low handlebars hardly notices
+    const c = this.chest.i, up = Math.max(0.25, Math.min(1, (Y[this.hip.i] - Y[c]) / 86 - Math.max(0, X[c] - X[this.hip.i]) / 150)); VX[c] *= 1 - Math.min(0.5, AIR * up * Math.abs(VX[c]) * DT);
+    for (let sub = 0; sub < SUB; sub++) {
       this.#drive(h);
-      for (const n of this.nodes) {
-        n.vy += GRAVITY * h;
-        n.px = n.x; n.py = n.y;
-        n.x += n.vx * h; n.y += n.vy * h;
-      }
-      for (const l of this.links) l.f = 0;
-      for (const t of this.bends) t.f = 0;
+      for (let i = 0; i < n; i++) { VY[i] += fall; PX[i] = X[i]; PY[i] = Y[i]; X[i] += VX[i] * h; Y[i] += VY[i] * h; }
+      lf.fill(0); bf.fill(0);
       for (let it = 0; it < ITER; it++) {
-        for (const l of this.links) this.#solve(l);
-        for (const t of this.bends) this.#solveBend(t);
+        // stretch
+        for (let i = 0; i < m; i++) {
+          if (ld[i]) continue;
+          const a = la[i], b = lb[i], dx = X[b] - X[a], dy = Y[b] - Y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6; let err = d - rest[i]; const s = slack[i];
+          if (s) err = err > s ? err - s : err < -s ? err + s : 0;
+          let f = (err * stiff[i]) / (W[a] + W[b]); const cap = most[i];                 // how hard the tube is pulling
+          if (cap < Infinity) { const want = lf[i] + f, total = want > cap ? cap : want < -cap ? -cap : want; f = total - lf[i]; if (total !== want) lw[i] = 1; lf[i] = total; }   // it can only push back so hard
+          ls[i] += f; const k = f / d, ka = k * W[a], kb = k * W[b]; X[a] += dx * ka; Y[a] += dy * ka; X[b] -= dx * kb; Y[b] -= dy * kb;
+        }
+        // bend
+        for (let i = 0; i < q; i++) {
+          if (bd[i]) continue;
+          const a = ba[i], b = bb[i], c = bc[i], s = bs[i], u = 1 - s, dx = X[c] - X[a], dy = Y[c] - Y[a], l = Math.sqrt(dx * dx + dy * dy) || 1e-6, nx = -dy / l, ny = dx / l;
+          const e = (X[b] - X[a]) * nx + (Y[b] - Y[a]) * ny - br[i], want = bf[i] + (e * bk[i]) / (W[b] + u * u * W[a] + s * s * W[c]), cap = bm[i], total = want > cap ? cap : want < -cap ? -cap : want, k = total - bf[i];
+          if (total !== want) bw[i] = 1; bf[i] = total; bt[i] += k * size[i];              // ... and here, the bending moment
+          const kb = k * W[b], ka = k * u * W[a], kc = k * s * W[c]; X[b] -= nx * kb; Y[b] -= ny * kb; X[a] += nx * ka; Y[a] += ny * ka; X[c] += nx * kc; Y[c] += ny * kc;
+        }
       }
       this.#flow();
-      for (const n of this.nodes) this.#collide(n);
-      const damp = 1 - 0.02 * h;
-      for (const n of this.nodes) {
-        n.vx = ((n.x - n.px) / h) * damp; n.vy = ((n.y - n.py) / h) * damp;
-        this.#friction(n);
+      this.#touchWheel(wheels[0]); this.#touchWheel(wheels[1]);
+      for (let i = 0; i < n; i++) {
+        if (i === wheels[0].i || i === wheels[1].i) continue;
+        const pen = (Y[i] - G(X[i])) * 0.98 + R[i]; if (pen <= 0) continue;
+        const s = (G(X[i] + 3) - G(X[i] - 3)) / 6, l = Math.sqrt(s * s + 1), nx = s / l, ny = -1 / l; X[i] += nx * pen; Y[i] += ny * pen; on[i] = 1; NX[i] = nx; NY[i] = ny;
       }
-      this.#damp();
-      for (const w of this.wheels) w.a += w.om * h;
+      for (let i = 0; i < n; i++) {
+        let vx = ((X[i] - PX[i]) / h) * damp, vy = ((Y[i] - PY[i]) / h) * damp;
+        if (on[i]) {
+          on[i] = 0; const nx = NX[i], ny = NY[i], tx = -ny, ty = nx, vt = vx * tx + vy * ty, vn = vx * nx + vy * ny;
+          if (vn < 0) { vx -= nx * vn; vy -= ny * vn; }
+          const w = wheels[0].i === i ? wheels[0] : wheels[1].i === i ? wheels[1] : null;
+          if (w) { // rubber: rim speed and road speed pull each other together
+            const slip = vt - w.om * w.r; vx -= tx * slip * 0.09; vy -= ty * slip * 0.09; w.om += (slip * 0.35) / w.r; w.om *= 0.99995;
+          } else { vx -= tx * vt * 0.06; vy -= ty * vt * 0.06; }
+        }
+        VX[i] = vx; VY[i] = vy;
+      }
+      // Internal friction of the metal. Only removes motion that deforms the frame, so
+      // the bike still rolls and tumbles freely, but it can't ring like a tuning fork.
+      for (let i = 0; i < m; i++) {
+        if (ld[i]) continue;
+        const a = la[i], b = lb[i], dx = X[b] - X[a], dy = Y[b] - Y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6, nx = dx / d, ny = dy / d, k = (((VX[b] - VX[a]) * nx + (VY[b] - VY[a]) * ny) * 0.25) / (W[a] + W[b]), ka = k * W[a], kb = k * W[b];
+        VX[a] += nx * ka; VY[a] += ny * ka; VX[b] -= nx * kb; VY[b] -= ny * kb;
+      }
+      for (let i = 0; i < q; i++) {
+        if (bd[i]) continue;
+        const a = ba[i], b = bb[i], c = bc[i], s = bs[i], u = 1 - s, dx = X[c] - X[a], dy = Y[c] - Y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6, nx = -dy / d, ny = dx / d;
+        const k = (((VX[b] - u * VX[a] - s * VX[c]) * nx + (VY[b] - u * VY[a] - s * VY[c]) * ny) * 0.35) / (W[b] + u * u * W[a] + s * s * W[c]), kb = k * W[b], ka = k * u * W[a], kc = k * s * W[c];
+        VX[b] -= nx * kb; VY[b] -= ny * kb; VX[a] += nx * ka; VY[a] += ny * ka; VX[c] += nx * kc; VY[c] += ny * kc;
+      }
+      wheels[0].a += wheels[0].om * h; wheels[1].a += wheels[1].om * h;
     }
+    for (let i = 0; i < n; i++) { const o = this.nodes[i]; o.x = X[i]; o.y = Y[i]; o.vx = VX[i]; o.vy = VY[i]; }
     this.#damage();
     this.#referee();
+    for (let i = 0; i < m; i++) if (this.links[i].dead) ld[i] = 1;
+    for (let i = 0; i < q; i++) if (this.bends[i].dead) bd[i] = 1;
   }
 
   #damage() {
-    const h = DT / SUB, toForce = UNIT / (SUB * h * h);
+    const h = DT / SUB, toForce = UNIT / (SUB * h * h), { ls } = this.F;
     // steel feels sustained load, not single-substep jitter, so both use a running mean
-    for (const l of this.links) {
-      if (l.dead) continue;
-      l.load += (l.sum * toForce - l.load) * 0.4;
+    for (let i = 0; i < this.links.length; i++) {
+      const l = this.links[i]; if (l.dead) continue;
+      l.load += (ls[i] * toForce - l.load) * 0.4;
       const load = Math.abs(l.load);
       if (load > l.tear) {
         l.dead = true;
@@ -387,8 +339,8 @@ export class Ride {
   }
 
   #referee() {
-    const R = this.report;
-    const m = this.metres;
+    const R = this.report, K = this.course;
+    const m = this.metres, before = this.lastM ?? m; this.lastM = m;
     if (this.riding) this.maxM = Math.max(this.maxM, m);
     const speed = hyp(this.hip.vx, this.hip.vy);
 
@@ -400,21 +352,25 @@ export class Ride {
       else if (wb > 520) this.fall('split');
       else if (wb < 150) this.fall('folded');
       else {
-        const lean = Math.atan2(this.chest.x - this.hip.x, this.hip.y - this.chest.y);
+        const lean = angle(this.chest.x - this.hip.x, this.hip.y - this.chest.y);
         if (Math.abs(lean) > 1.75) this.fall('over');
       }
     }
     // the hairpin asks one question: can this thing turn?
-    if (this.riding && !this.turned && this.front.x / PPM > HAIRPIN_M) {
+    if (this.riding && K.hairpin && !this.turned && this.front.x / PPM > K.hairpin) {
       this.turned = true;
-      if (!R.steer.ok || R.drive === 'both') { this.offroad = true; this.ground = cliffY; this.say('straight-on'); }
+      if (!R.steer.ok || R.drive === 'both') { this.offroad = true; this.ground = K.cliff; this.say('straight-on'); }
       else if (R.drive === 'front' && !R.direct) { this.chainOff = true; this.say('chain-off'); }
       else this.say('turned');
     }
-    if (this.offroad && this.riding && this.hip.x > EDGE_X + 40 && this.hip.y > groundY(EDGE_X) + 60) this.fall('cliff');
-    if (this.riding && m >= FINISH_M) { this.won = true; this.say('finish'); }
-    if (this.won && m > FINISH_M + 7) this.over = true;
+    if (this.offroad && this.riding && this.hip.x > K.edge + 40 && this.hip.y > K.ground(K.edge) + 60) this.fall('cliff');
+    if (this.riding && Math.max(this.rear.y, this.front.y) > K.sea) { this.say('splash'); this.fall('water'); }
+    if (this.riding && m >= K.finish && !this.won) { this.won = true; this.clock = this.time - DT * (m > before ? (m - K.finish) / (m - before) : 0); this.say('finish'); }
+    if (this.won && m > K.finish + 7) this.over = true;
 
+    // too slow for too long, and the broom wagon comes
+    this.crawl = this.riding && !this.won && this.time > 4 && this.hip.vx < 105 ? (this.crawl || 0) + DT : 0;
+    if (this.crawl > 5) { this.cause = 'broom'; this.say('broom'); this.over = true; }
     if (speed < 14) this.still += DT; else this.still = 0;
     if (this.still > (this.fallen ? 0.8 : 1.8)) { if (this.riding && !this.won) this.cause ||= 'stopped'; this.over = true; }
     if (this.fallen && this.time - this.fallen > (this.offroad ? 6 : 4.5)) this.over = true;
@@ -422,12 +378,12 @@ export class Ride {
   }
 
   get result() {
-    return { metres: this.won ? FINISH_M : Math.max(0, Math.min(this.offroad ? HAIRPIN_M + 3 : FINISH_M, this.maxM)), won: !!this.won, cause: this.cause || (this.won ? 'finish' : 'stopped'), snaps: this.snaps, time: this.time, events: this.events };
+    const K = this.course; return { metres: this.won ? K.finish : Math.max(0, Math.min(this.offroad ? K.hairpin + 3 : K.finish, this.maxM)), won: !!this.won, cause: this.cause || (this.won ? 'finish' : 'stopped'), snaps: this.snaps, time: this.won ? this.clock : this.time, events: this.events };
   }
 }
 
-export function simulate(drawing, max = 75) {
-  const r = new Ride(drawing);
+export function simulate(drawing, course = 'stage', max = 75) {
+  const r = new Ride(drawing, course);
   while (!r.over && r.time < max) r.step();
   return r;
 }

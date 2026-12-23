@@ -1,6 +1,12 @@
 // Reads a finished ride like a sports desk would.
 const pick = (list, seed) => list[Math.abs(Math.round(seed * 97)) % list.length];
 
+// what the paper says about finishing, and about the question each course asks
+const DONE = {
+  stage: m => `All ${m} metres, one hairpin and one jump. Drawn from memory, which almost nobody can do.`, pave: m => `${m} metres of cobbles in the rain. The frame held. The rider’s teeth are being checked.`, muro: () => 'Over the wall and past the chapel, where most people turn round. It climbs.', scale: () => 'Three flights of stairs, all of them down. Nothing fell off that was needed.',
+  porto: () => 'Three gaps, three landings, no water. The ferries have been told they can stay home.', luna: () => 'Up, a long wait, and down again. Four times. The crowd held its breath, as it has to.',
+};
+
 export function verdict(ride) {
   const r = ride.report, res = ride.result, m = Math.floor(res.metres), did = k => res.events.some(e => e.what === k);
   const tubes = ride.report.tubes;
@@ -12,8 +18,10 @@ export function verdict(ride) {
   else if (res.won) {
     if (r.direct === 'front') { head = ['Rides like it’s 1863']; sub = 'Pedals bolted straight to the front wheel. No chain, no gears, no shame. It finished.'; }
     else if (bent) { head = ['Bent, but it rides', 'Arrives as a different shape']; sub = `All ${m} metres completed on a frame that changed its mind along the way.`; }
-    else { head = ['It rides', 'An actual bicycle']; sub = `All ${m} metres, one hairpin and one jump. Drawn from memory, which almost nobody can do.`; }
+    else { head = { stage: ['It rides', 'An actual bicycle'], pave: ['Survives the cobbles', 'Shaken, not broken'], muro: ['Over the wall', 'It climbs'], scale: ['Takes the stairs'], porto: ['Clears the harbour', 'It flies'], luna: ['One giant leap'] }[ride.course.id]; sub = DONE[ride.course.id](m); }
   }
+  else if (res.cause === 'water') { head = ['Bicycle goes for a swim', 'Falls short of the ferry']; sub = `The gap was a little wider than the jump. After ${m} metres the harbour took over.`; }
+  else if (res.cause === 'broom') { const steep = ride.course.id === 'muro'; head = steep && r.drive !== 'none' ? ['The wall wins', 'Too heavy for the hill'] : ['Swept up by the broom wagon', 'Slower than walking']; sub = steep && r.drive !== 'none' ? `It ran out of legs after ${m} metres. Every tube weighs something, and this one had to carry them all uphill.` : `After ${m} metres it was going slower than the people watching. The broom wagon collects those.`; }
   else if (res.cause === 'cliff') {
     if (r.steer.why === 'no-bars' || r.steer.why === 'bars-loose') { head = ['No handlebars, no road', 'Steers by hoping']; sub = 'The hairpin asked for a left turn. Nothing on this bicycle was able to help.'; }
     else if (r.steer.why === 'bars-on-frame') { head = ['Handlebars turn nothing']; sub = 'They were attached to the frame instead of the front wheel. A fine place to rest your hands on the way down.'; }

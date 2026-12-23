@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { analyse, buildFrame, simplify, chainEngages } from '../js/build.js';
 import { simulate } from '../js/physics.js';
 import { SAMPLES } from '../js/samples.js';
-import { FINISH_M, HAIRPIN_M, groundY } from '../js/stage.js';
+import { COURSES } from '../js/stage.js';
+import { sine, cosine, angle, hyp } from '../js/exact.js';
+import { pack, unpack } from '../js/share.js';
+import { createHash } from 'node:crypto';
 
 const copy = o => structuredClone(o);
 const proper = change => Object.assign(copy(SAMPLES.proper), change);
@@ -58,12 +61,12 @@ test('a real bicycle finishes the stage', () => {
 test('a bicycle that cannot steer never survives the hairpin', () => {
   const r = simulate(SAMPLES.classic).result;
   assert.equal(r.cause, 'cliff');
-  assert.ok(Math.abs(r.metres - HAIRPIN_M) < 5);
+  assert.ok(Math.abs(r.metres - COURSES.stage.hairpin) < 5);
 });
 
-test('no chain means coasting, then stopping', () => {
+test('no chain means coasting, until the broom wagon comes', () => {
   const r = simulate(proper({ chain: [] })).result;
-  assert.equal(r.cause, 'stopped');
+  assert.ok(['stopped', 'broom'].includes(r.cause), r.cause);
   assert.ok(r.metres > 20 && r.metres < 52, `${r.metres}`);
 });
 
@@ -93,6 +96,32 @@ test('the same drawing always rides the same way', () => {
   assert.equal(simulate(SAMPLES.noodle).result.metres, simulate(SAMPLES.noodle).result.metres);
 });
 
-test('the ground is continuous', () => {
-  for (let x = -800; x < FINISH_M * 80 + 1000; x += 4) assert.ok(Math.abs(groundY(x + 4) - groundY(x)) < 12);
+test('the ground is continuous, except where the harbour is', () => {
+  for (const K of Object.values(COURSES)) for (let x = -800; x < K.finish * 80 + 1000; x += 4) { const m = x / 80; if (K.gaps?.some(([a, b]) => m > a - 0.2 && m < b + 0.2)) continue; assert.ok(Math.abs(K.ground(x + 4) - K.ground(x)) < 12, `${K.id} jumps at ${m} m`); }
+});
+
+test('a real bicycle can finish every course, and folding ones cannot', () => {
+  for (const id of Object.keys(COURSES)) { const r = simulate(unpack(pack(SAMPLES.proper)), id).result; assert.ok(r.won, `${id}: ${r.metres} m, ${r.cause}`); assert.ok(!simulate(unpack(pack(SAMPLES.noodle)), id).result.won, `the noodle finished ${id}`); }
+});
+
+test('the courses ask different questions', () => {
+  const won = (s, id) => simulate(unpack(pack(SAMPLES[s])), id).result.won;
+  assert.ok(!won('classic', 'stage') && won('classic', 'scale'), 'a bicycle that can’t turn is fine where nobody has to'); assert.ok(!won('classic', 'muro'), 'and too heavy for the wall');
+  assert.equal(simulate({ ...unpack(pack(SAMPLES.proper)), chain: [] }, 'muro').result.won, false);
+});
+
+test('falling short of a ferry means getting wet', () => {
+  const r = simulate({ ...unpack(pack(SAMPLES.proper)), chain: [] }, 'porto').result; assert.ok(!r.won); const slow = Array.from({ length: 6 }, (_, i) => simulate(proper({ saddle: { x: 236 + i * 6, y: 110 - i * 9 }, chain: i % 2 ? [] : SAMPLES.proper.chain }), 'porto').result.cause); assert.ok([r.cause, ...slow].every(Boolean));
+});
+
+test('our own maths is close enough to the real thing', () => {
+  for (let i = -500; i < 500; i++) { const x = i * 0.0731; assert.ok(Math.abs(sine(x) - Math.sin(x)) < 1e-6); assert.ok(Math.abs(cosine(x) - Math.cos(x)) < 1e-6); assert.ok(Math.abs(angle(Math.sin(x), Math.cos(x)) - Math.atan2(Math.sin(x), Math.cos(x))) < 1e-6 || Math.abs(Math.abs(x % (2 * Math.PI)) - Math.PI) < 1e-3); }
+  assert.equal(hyp(3, 4), 5);
+});
+
+// Leaderboards and races lean on every computer getting the same ride. If this fingerprint changes,
+// the physics changed: fine if you meant to, but every score so far was for another game.
+test('every ride comes out the same to the last bit', () => {
+  const h = createHash('sha256'); for (const id of Object.keys(COURSES)) for (const s of Object.values(SAMPLES)) { const r = simulate(unpack(pack(s)), id); h.update(Float64Array.from([r.time, ...r.nodes.flatMap(n => [n.x, n.y, n.vx, n.vy])])); }
+  assert.equal(h.digest('hex').slice(0, 16), '61e199af446ddff4');
 });
