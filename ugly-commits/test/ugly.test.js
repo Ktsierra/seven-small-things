@@ -1,16 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { read, year, pack, unpack, sample, MONTHS } from '../js/data.js';
+import { tally, first, year, pack, unpack, sample, today, MONTHS } from '../js/data.js';
+import { question, answer } from '../js/github.js';
 import { knit, inside, COLS, ROWS } from '../js/chart.js';
 
-test('dates are found in whatever people paste', () => {
-  assert.deepEqual([...read('2026-01-05\n2026-01-05\n2026-02-01\n')], [['2026-01-05', 2], ['2026-02-01', 1]]);
-  assert.deepEqual([...read('   3 2026-01-05\n  12 2026-02-01')], [['2026-01-05', 3], ['2026-02-01', 12]]);
-  assert.deepEqual([...read('commit abc\nDate:   2026-03-04 10:00:00 +0100\n\n    Bump to 2026-01-01')], [['2026-03-04', 1]]);
-  assert.deepEqual([...read('{"contributions":[{"date":"2026-01-05","count":4,"level":2},{"date":"2026-01-06","count":0}]}')], [['2026-01-05', 4]]);
-  assert.deepEqual([...read('2026-12-20T10:00:00+01:00\r\n2026-12-20 23:10:00 -0500\r\n')], [['2026-12-20', 2]]);
-  assert.equal(read('nothing to see').size, 0); assert.equal(read('2026-12-201').size, 0);
-  assert.equal(read('2026-13-45').size, 0);
+test('days are added up, and nonsense is left out', () => {
+  assert.deepEqual([...tally([['2026-01-05', 1], ['2026-01-05', 1], ['2026-02-01', 12]])], [['2026-01-05', 2], ['2026-02-01', 12]]);
+  assert.deepEqual([...tally([['2026-13-45', 1], ['2026-1-5', 1], ['', 1], [undefined, 1], ['2026-01-05', 0], ['2026-01-05', NaN], ['2026-01-06T10:00', 1], ['2026-01-07', 20000]])], [['2026-01-07', 9999]]);
+});
+
+test('GitHub is asked for the whole sweater, in halves that overlap', () => {
+  for (const end of ['2026-12-22', '2026-12-26', '2026-12-27', '2024-02-29']) {
+    const [a, b, c, d] = question(end).match(/\d{4}-\d\d-\d\d/g), days = (x, y) => (Date.parse(y) - Date.parse(x)) / 864e5; assert.deepEqual([a, d], [first(end), end]);
+    assert.ok(days(a, b) < 365 && days(c, d) < 365, 'GitHub refuses more than a year'); assert.ok(days(c, b) >= 1, 'a day at the seam would be cut in two');
+  }
+  const half = (shared, ...l) => ({ hasAnyRestrictedContributions: shared, contributionCalendar: { weeks: l.map(w => ({ contributionDays: w.map(([date, contributionCount]) => ({ date, contributionCount })) })) } });
+  const r = answer({ data: { viewer: { login: 'ed', a: half(false, [['2026-06-20', 4], ['2026-06-21', 1]]), b: half(true, [['2026-06-21', 5], ['2026-06-22', 0]], [['2026-06-28', 2]]) } } });
+  assert.deepEqual([r.who, r.shared, [...r.counts]], ['ed', true, [['2026-06-20', 4], ['2026-06-21', 5], ['2026-06-28', 2]]]);
+  for (const bad of [null, {}, { data: null, errors: [{}] }, { data: { viewer: null } }]) assert.throws(() => answer(bad));
 });
 
 test('a year is 53 weeks that end today', () => {
@@ -77,6 +84,26 @@ test('the terminal version counts each commit once', async () => {
     const run = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/ugly-commits.js', import.meta.url)), dir, '--print', ...a], { encoding: 'utf8' });
     const auto = run(); assert.match(auto.stdout, /^6 commits in 3 repositories/, auto.stdout.slice(0, 60) + auto.stderr);
     const mine = run('--author', 'me@example.com'); assert.match(mine.stdout, /^5 commits in 3 repositories/, mine.stderr); assert.match(mine.stdout, /Longest streak, 3 days/);
-    assert.match(run('--everyone').stdout, /^8 commits/); assert.equal(run('--author', 'nobody@example.com').status, 2);
+    assert.match(run('--everyone').stdout, /^8 commits/); assert.equal(run('--author', 'nobody@example.com').status, 2); assert.match(run('--author', 'nobody@example.com').stderr, /no commits by nobody@example.com/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the terminal version takes what it can get, without a question', async () => {
+  const { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync } = await import('node:fs'), { tmpdir } = await import('node:os'), path = await import('node:path'), { execFileSync, spawn } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const top = mkdtempSync(path.join(tmpdir(), 'ugly-')), dir = n => { const d = path.join(top, n); mkdirSync(d, { recursive: true }); return d; }, tools = dir('tools'), gh = dir('gh'), out = dir('signed-out'), day = today(), env = p => ({ PATH: p.join(path.delimiter), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' });
+  symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), path.join(tools, 'git')); for (const t of ['sh', 'cat']) symlinkSync(execFileSync('which', [t], { encoding: 'utf8' }).trim(), path.join(tools, t));
+  const half = { hasAnyRestrictedContributions: false, contributionCalendar: { weeks: [{ contributionDays: [{ date: day, contributionCount: 41 }] }] } }, reply = scopes => writeFileSync(path.join(gh, 'reply'), `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${scopes}\r\n\r\n${JSON.stringify({ data: { viewer: { login: 'ed-the-knitter', a: half, b: half } } })}`);
+  writeFileSync(path.join(gh, 'gh'), `#!/bin/sh\n[ "$1 $2 $3 $4" = "api --include graphql -f" ] && cat "${gh}/reply"\n`, { mode: 0o755 }); writeFileSync(path.join(out, 'gh'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+  const empty = dir('empty'), code = dir('code/app'), git = (...a) => execFileSync('git', a, { cwd: code, env: { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 'me@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 'me@example.com', GIT_AUTHOR_DATE: day + 'T12:00:00', GIT_COMMITTER_DATE: day + 'T12:00:00' }, stdio: 'ignore' });
+  git('init', '-q'); git('config', 'user.email', 'me@example.com'); for (let i = 0; i < 3; i++) git('-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'x' + i);
+  // runs until it has printed an address, and gives back what it said and the page it would open
+  const run = (cwd, p, ...a) => new Promise((ok, no) => { const c = spawn(process.execPath, [fileURLToPath(new URL('../bin/ugly-commits.js', import.meta.url)), ...a], { cwd, env: env(p) }); let s = ''; const t = setTimeout(() => c.kill(), 20000); c.stdout.on('data', d => { s += d; if (/ctrl-c/.test(s)) c.kill(); }); c.stderr.on('data', d => { s += d; }); c.on('error', no); c.on('close', code => { clearTimeout(t); ok({ said: s, first: s.split('\n')[0], code, to: s.match(/http:\/\/127\.0\.0\.1:\d+(\S*)/)?.[1] }); }); });
+  try {
+    reply('X-Oauth-Scopes: gist, read:org, repo'); let r = await run(code, [gh, tools]); assert.equal(r.first, '41 commits from your GitHub account, ed-the-knitter. Private work may be missing: give me your projects folder to count that too'); assert.match(r.to, /^\/\?mine#u10/); const y = unpack(r.to.split('#')[1]).year; assert.deepEqual([y.total, y.who, y.end], [41, 'ed-the-knitter', day]);
+    reply('X-Oauth-Scopes: gist, read:user, repo'); r = await run(code, [gh, tools]); assert.equal(r.first, '41 commits from your GitHub account, ed-the-knitter');
+    r = await run(empty, [gh, tools], path.join(top, 'code')); assert.equal(r.first, '3 commits in 1 repository', 'a folder means these repositories');
+    for (const p of [[out, tools], [tools]]) { r = await run(path.join(top, 'code'), p); assert.equal(r.first, '3 commits in 1 repository'); r = await run(empty, p); assert.match(r.first, /^No git repositories in .*empty\. Choose your projects folder on the page instead\.$/); assert.equal(r.to, '/?folder'); }
+    r = await run(empty, [gh]); assert.match(r.first, /^Git isn’t installed\./); assert.equal(r.to, '/?folder');
+    r = await run(empty, [out, tools], '--print'); assert.equal(r.code, 2);
+  } finally { rmSync(top, { recursive: true, force: true }); }
 });
