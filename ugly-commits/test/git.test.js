@@ -113,3 +113,23 @@ for (const hash of ['sha1', 'sha256']) test(`reftable, with ${hash}`, { skip: !c
   git(d, ['checkout', '-q', '-b', 'side']); commit(d, at(50)); git(d, ['tag', '-a', 'v1', '-m', 'one']); git(d, ['checkout', '-q', 'main']); git(d, ['branch', '-q', '-D', 'side']); git(d, ['checkout', '-q', '-b', 'dropped']); commit(d, at(60)); git(d, ['checkout', '-q', 'main']); git(d, ['branch', '-q', '-D', 'dropped']);
   const r = await same(path.join(top, 'reftable-' + hash), [d], { n: 39 }); assert.deepEqual(r.who, [ME]); git(d, ['pack-refs', '--all']); assert.deepEqual((await same(path.join(top, 'reftable-' + hash), [d], { n: 39 })).who, [ME]);
 });
+
+// a folder that something happens to while it's being read: when `list` or `getFile` gets to p, before or after
+const watched = (p, at, before, after, dir = true) => ({
+  kind: dir ? 'directory' : 'file', name: path.basename(p),
+  async *values() { if (p === at) before(); const l = readdirSync(p, { withFileTypes: true }); if (p === at) after(); for (const x of l) yield watched(path.join(p, x.name), at, before, after, x.isDirectory()); },
+  async getFile() { if (p === at) before(); const b = new Blob([readFileSync(p)]); if (p === at) after(); return b; },
+});
+test('git tidies up the branches while we’re reading', { skip: !can('--ref-format=reftable') && 'this git can’t make them' }, async () => {
+  for (const when of ['before', 'after']) {
+    const d = make(`tidy-${when}/app`, '--ref-format=reftable'), list = path.join(d, '.git/reftable/tables.list'); for (let k = 9; k; k--) commit(d, at(k)); const was = readFileSync(list, 'utf8'); let n = 0;
+    const tidy = () => { if (!n++) { git(d, ['pack-refs', '--all']); assert.notEqual(readFileSync(list, 'utf8'), was); } }, nothing = () => {};
+    const r = await read(fromHandle(watched(path.dirname(d), list, when === 'before' ? tidy : nothing, when === 'after' ? tidy : nothing))); assert.ok(n); assert.deepEqual([days(r), r.broken], [truth([d]), []], when);
+  }
+});
+test('git packs the commits while we’re reading', async () => {
+  for (const [name, where, packed] of [['loose', 'objects', false], ['packed', 'objects/pack', true]]) {
+    const d = make(`packing-${name}/app`); for (let k = 9; k > 3; k--) commit(d, at(k)); if (packed) git(d, ['repack', '-adq']); for (let k = 3; k; k--) commit(d, at(k)); const p = path.join(d, '.git', where); let n = 0;
+    const r = await read(fromHandle(watched(path.dirname(d), p, () => {}, () => { if (!n++) { const was = readdirSync(p); git(d, ['repack', '-adq']); assert.ok(was.some(x => !readdirSync(p).includes(x)), 'nothing moved'); } }))); assert.ok(n); assert.deepEqual([days(r), r.broken], [truth([d]), []], name);
+  }
+});

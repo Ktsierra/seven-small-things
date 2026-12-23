@@ -7,7 +7,7 @@ const DEEP = 5, OLD = 20000;        // folders down, and how many old commits in
 
 // ---------------------------------------------------------------- folders
 // Three ways a browser hands over a folder, all the same here: a name, the folder above, and either list() or blob()
-class Folder { constructor(name, up, read) { this.name = name; this.up = up; this.read = read; } list() { return this.all ??= this.read(this).then(l => new Map(l.map(x => [x.name, x]))); } }
+class Folder { constructor(name, up, read) { this.name = name; this.up = up; this.read = read; } list() { return this.all ??= this.read(this).then(l => new Map(l.map(x => [x.name, x]))); } forget() { this.all = undefined; } }
 class File_ { constructor(name, up, blob) { this.name = name; this.up = up; this.blob = blob; } }
 
 /** Something dropped: a FileSystemEntry. */
@@ -54,6 +54,13 @@ async function find(root, out, tell) {
   return [...repos.values()];
 }
 
+/** The tables of a reftable. Git tidies up by itself, also while we're reading: it writes a new table, then a new list, and throws the old tables away. So if one is gone, start again from the list. */
+async function tables(h) {
+  for (let i = 0; ; i++) try {
+    const list = await go(h, 'reftable/tables.list'), out = []; if (!list) return out;
+    for (const t of text(await bytes(list)).split('\n')) if (t.trim()) out.push(await bytes(await go(h, 'reftable/' + t.trim()))); return out;
+  } catch (e) { if (i === 4) throw e; await new Promise(r => setTimeout(r, 20 << i)); (await go(h, 'reftable')).forget(); }
+}
 /** What a repository's own files say: which commits its branches are at, and who has been working in it. */
 async function open(r) {
   const cfg = await words(r.git, 'config'), l = await r.git.list(), wide = /^\s*objectformat\s*=\s*"?sha256/im.test(cfg) ? 32 : 20, refs = new Map(), who = new Set(), id = new RegExp(`^[0-9a-f]{${wide * 2}}`);
@@ -65,7 +72,7 @@ async function open(r) {
     n++; const at = (await words(h, 'HEAD')).match(id); if (at) refs.set('HEAD ' + n, at[0]);
     // the log of where HEAD has been is written on this computer only, so the names in it are yours
     for (const line of (await words(h, 'logs/HEAD')).split('\n')) { const m = line.split('\t')[0].match(/<([^<>]+)> \d+ [+-]\d+$/); if (m) who.add(m[1]); }
-    for (const t of (await words(h, 'reftable/tables.list')).split('\n')) if (t.trim()) reftable(await bytes(await go(h, 'reftable/' + t.trim())), (name, x) => { const k = name === 'HEAD' ? 'HEAD ' + n : name; if (x) refs.set(k, x); else refs.delete(k); }, m => who.add(m));
+    for (const t of await tables(h)) reftable(t, (name, x) => { const k = name === 'HEAD' ? 'HEAD ' + n : name; if (x) refs.set(k, x); else refs.delete(k); }, m => who.add(m));
   }
   // a stash isn't a commit, and neither is a note
   const tips = new Set([...refs].filter(([name]) => name !== 'refs/stash' && !name.startsWith('refs/notes/')).map(([, h]) => h));
@@ -75,17 +82,23 @@ async function open(r) {
 /** Reads commits by name, from wherever this repository keeps them. */
 class Store {
   constructor(r) { this.r = r; this.packs = []; this.dirs = []; }
-  async open() {
-    const main = await go(this.r.git, 'objects'); if (main?.list) this.dirs.push(main);
+  async open() { try { await this.list(); } catch { await this.anew(); } return this; }
+  /** What we listed may have moved into a pack since, or into another one. Once is enough: some things really aren't here. */
+  async anew() { this.again = true; for (const d of this.dirs) d.forget(); await this.list(); }
+  async list() {
+    this.packs = []; this.dirs = []; const main = await go(this.r.git, 'objects'); if (main?.list) this.dirs.push(main);
     // a clone can borrow from another repository on the same computer
     for (let i = 0; i < this.dirs.length && i < 5; i++) for (const p of (await words(this.dirs[i], 'info/alternates')).split('\n')) if (p.trim()) { const d = /^([/\\]|[A-Za-z]:)/.test(p) ? null : await go(this.dirs[i], p.trim()); if (d?.list && !this.dirs.includes(d)) this.dirs.push(d); }
     for (const d of this.dirs) { const p = await go(d, 'pack'); if (!p?.list) continue; const l = await p.list(); for (const [name, f] of l) { const pack = name.endsWith('.idx') && l.get(name.slice(0, -4) + '.pack'); if (pack) this.packs.push(await new Pack(await f.blob(), await pack.blob(), this.r.wide).open()); } }
-    return this;
   }
   get = async id => {
+    try { const o = await this.look(id); if (o || this.again) return o; } catch (e) { if (this.again) throw e; }
+    await this.anew(); return this.look(id);
+  };
+  async look(id) {
     for (let i = 0; i < this.packs.length; i++) { const p = this.packs[i], at = await p.find(id); if (at < 0) continue; if (i) { this.packs.splice(i, 1); this.packs.unshift(p); } return p.at(at, this.get); }
     for (const d of this.dirs) { const f = await go(d, id.slice(0, 2) + '/' + id.slice(2)); if (f?.blob) return loose(await bytes(f)); }
-  };
+  }
   /** The commit a branch or tag stands for. Null if it stands for something else, undefined if it isn't here. */
   async commit(id) { for (let i = 0; i < 9; i++) { const o = await this.get(id); if (!o) return; const [kind, b] = o; if (!b) return null; if (kind === COMMIT) return { id, ...parse(b) }; const m = text(b.subarray(0, 100)).match(/^object ([0-9a-f]+)\n/); if (kind !== TAG || !m) return null; id = m[1]; } return null; }
 }
