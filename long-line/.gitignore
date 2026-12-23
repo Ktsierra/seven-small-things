@@ -1,4 +1,2 @@
-*.jsonl
-longline
-/crowd
+node_modules/
 .DS_Store

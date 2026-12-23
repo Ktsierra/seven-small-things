@@ -1,0 +1,13 @@
+{
+  "name": "the-long-line",
+  "version": "2.0.0",
+  "description": "One endless sheet, everybody drawing at once, and every line starts on another line",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve web",
+    "seed": "node tools/doodles.mjs",
+    "test": "node --test"
+  }
+}
