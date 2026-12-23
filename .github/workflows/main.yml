@@ -1,0 +1,73 @@
+# Every push and pull request is tested. A push to main that passes goes live: the server to Cloudflare, the pages to Vercel.
+name: Test and deploy
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  pages:
+    strategy:
+      fail-fast: false
+      matrix: { project: [ugly-commits, first-steps, nameville, paper-arcade, unrideable, long-line] }
+    name: ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+        working-directory: ${{ matrix.project }}
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: online } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: online/package-lock.json }
+      - run: npm ci
+      - run: npm test
+  topfeeder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release
+        working-directory: topfeeder
+
+  deploy:
+    needs: [pages, server, topfeeder]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # one at a time, and never cut short halfway
+    concurrency: { group: deploy, cancel-in-progress: false }
+    environment: { name: live, url: https://seven-small-things.vercel.app }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      # which project, not a secret
+      VERCEL_ORG_ID: team_1sQwpsmvhrcklX4DAHaPT4Cn
+      VERCEL_PROJECT_ID: prj_4i4hwpQeV9TWA3WlUwbLfmGRZTeW
+      PAGES: https://seven-small-things.vercel.app
+      WRANGLER_SEND_METRICS: false
+      VERCEL_TELEMETRY_DISABLED: 1
+    steps:
+      - name: Are the keys there?
+        id: keys
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$VERCEL_TOKEN" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Tested, but not deployed. Add CLOUDFLARE_API_TOKEN and VERCEL_TOKEN under Settings, Secrets and variables, Actions."; fi
+      - if: steps.keys.outputs.ready
+        uses: actions/checkout@v4
+      - if: steps.keys.outputs.ready
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: online/package-lock.json }
+      - if: steps.keys.outputs.ready
+        run: npm ci
+        working-directory: online
+      - if: steps.keys.outputs.ready
+        run: node put-online.mjs

@@ -1,0 +1,24 @@
+# topfeeder reads processes differently on each system, so a change to it is tried on all three
+name: topfeeder everywhere
+on:
+  push: { branches: [main], paths: ['topfeeder/**', '.github/workflows/topfeeder.yml'] }
+  pull_request: { paths: ['topfeeder/**'] }
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: topfeeder } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release
+      - run: cargo run --release -- --list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: topfeeder-${{ matrix.os }}
+          path: |
+            topfeeder/target/release/topfeeder
+            topfeeder/target/release/topfeeder.exe

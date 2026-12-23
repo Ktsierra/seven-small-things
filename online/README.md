@@ -34,8 +34,8 @@ drawing do go to the Worker directly, because Vercel doesn't pass those on, so t
 - `pages/worker.mjs` makes the Worker's settings for that, from the usual ones.
 - `pages/site.mjs` makes the site for Vercel, with the addresses filled in.
 
-`npm run build` puts the pages together from the project folders next to this one. The result is in `public/`,
-so this folder also works by itself.
+`npm run build` puts the pages together in `public/`, from the project folders next to this one. The commands above do it
+for you, and git leaves it out.
 
 ## How it works
 
