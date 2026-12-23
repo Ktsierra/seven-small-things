@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { serve } from './serve.js';
 import { settings } from '../pages/make.mjs';
 import { config } from '../pages/worker.mjs';
+import { entries } from '../pages/store.mjs';
 
 const here = path.dirname(path.dirname(fileURLToPath(import.meta.url))), WORKER = 8794, PAGES = 'http://localhost:8795', GITHUB = 'http://localhost:8796';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', mp4: 'video/mp4', jpg: 'image/jpeg' };
@@ -30,7 +31,7 @@ let worker, front, github, site; const asked = [];
 before(async () => {
   github = createServer((q, a) => { const u = new URL(q.url, GITHUB); asked.push(u); if (u.pathname === '/login/oauth/authorize') { const to = new URL(u.searchParams.get('redirect_uri')); to.searchParams.set('state', u.searchParams.get('state')); to.searchParams.set('error', 'access_denied'); return a.writeHead(302, { location: to.href }).end(); } a.writeHead(503).end(); });
   await new Promise(r => github.listen(8796, r));
-  worker = await serve(WORKER, { GITHUB_CLIENT_ID: 'a', GITHUB_CLIENT_SECRET: 'b', GITHUB_WEB: GITHUB, GITHUB_API: GITHUB }, undefined, config(PAGES, '.wrangler-pages-test.json'));
+  worker = await serve(WORKER, { GITHUB_CLIENT_ID: 'a', GITHUB_CLIENT_SECRET: 'b', GITHUB_WEB: GITHUB, GITHUB_API: GITHUB }, undefined, config(PAGES, { name: '.wrangler-pages-test.json' }));
   site = mkdtempSync(path.join(tmpdir(), 'pages-')); await promisify(execFile)(process.execPath, [path.join(here, 'pages/copy.mjs'), worker.url, PAGES, site]);
   front = stand(site, settings(worker.url)); await new Promise(r => front.listen(8795, r));
 }, { timeout: 60000 });
@@ -64,4 +65,12 @@ test('the races, the boards and the drawing answer from the other address', asyn
 test('a file that changed on the way isn’t accepted', async () => {
   const liar = createServer((q, a) => a.end(q.url === '/files.json' ? JSON.stringify({ 'a.js': '00' }) : 'x')); await new Promise(r => liar.listen(0, r)); const to = mkdtempSync(path.join(tmpdir(), 'liar-'));
   await assert.rejects(promisify(execFile)(process.execPath, [path.join(here, 'pages/copy.mjs'), `http://localhost:${liar.address().port}`, PAGES, path.join(to, 'site')]), /isn’t what it should be/); liar.closeAllConnections(); liar.close(); rmSync(to, { recursive: true, force: true });
+});
+test('the files can also come out of a store', async () => {
+  const name = '.wrangler-pages-store.json', keep = mkdtempSync(path.join(tmpdir(), 'store-')), to = path.join(keep, 'site'), list = path.join(keep, 'files.json'); let w; config(PAGES, { name, store: '0123456789abcdef0123456789abcdef' }); entries(list);
+  try {
+    await promisify(execFile)(process.execPath, [path.join(here, 'node_modules/wrangler/bin/wrangler.js'), 'kv', 'bulk', 'put', list, '--binding', 'FILES', '--local', '--persist-to', keep, '--config', name], { cwd: here, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
+    w = await serve(8797, {}, keep, name); await promisify(execFile)(process.execPath, [path.join(here, 'pages/copy.mjs'), w.url, PAGES, to]); assert.ok(readFileSync(path.join(to, 'hub/unrideable.mp4')).equals(readFileSync(path.join(here, 'public/hub/unrideable.mp4'))));
+    assert.equal((await fetch(w.url + '/', { redirect: 'manual' })).headers.get('location'), PAGES + '/'); assert.equal((await fetch(w.url + '/nope', { headers: { 'x-copying': '1' } })).status, 404);
+  } finally { await w?.stop(); rmSync(keep, { recursive: true, force: true }); rmSync(path.join(here, name), { force: true }); }
 });

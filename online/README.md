@@ -34,6 +34,8 @@ drawing do go to the Worker directly, because Vercel doesn't pass those on, so t
 - `pages/worker.mjs` makes the Worker's settings for that, from the usual ones.
 - `pages/make.mjs` makes the two files Vercel needs. Its build copies the pages from the Worker and checks each one
   (`pages/copy.mjs`), so deploy the Worker first.
+- `pages/store.mjs` is only for places where wrangler can't send files along with the Worker. It puts them in a KV
+  namespace instead.
 
 `npm run build` puts the pages together from the project folders next to this one. The result is in `public/`,
 so this folder also works by itself.
