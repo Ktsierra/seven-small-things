@@ -4,6 +4,7 @@ import { year, pack, today } from '../public/ugly-commits/js/data.js';
 import { question, answer } from '../public/ugly-commits/js/github.js';
 
 const PAGE = '/ugly-commits/', COOKIE = '__Host-ugly', NAME = 'ugly-commits';
+// PAGES is set when the pages live somewhere else, at an address that passes /api/github on to this Worker
 const web = env => env.GITHUB_WEB || 'https://github.com', api = env => env.GITHUB_API || 'https://api.github.com';   // the tests bring their own
 const ready = env => !!(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), soon = () => AbortSignal.timeout(10000);
 // the page can also live somewhere else and only ask here, and all of this is public
@@ -40,32 +41,32 @@ const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint
 const hashed = async s => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_' }[c] || ''));
 const go = (to, cookie) => new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'set-cookie': `${COOKIE}=${cookie || ''}; Path=/; Max-Age=${cookie ? 600 : 0}; HttpOnly; Secure; SameSite=Lax` } });
 /** Back to the page, which has a sentence for each of these: off, no, late, down, none. */
-const sorry = why => go(`${PAGE}?sorry=${why}`);
-const callback = request => new URL('/api/github/callback', request.url).href;
+const back = (env, rest) => (env.PAGES ? new URL(PAGE + rest, env.PAGES).href : PAGE + rest), sorry = (env, why) => go(back(env, `?sorry=${why}`));
+const callback = (env, request) => new URL('/api/github/callback', env.PAGES || request.url).href;
 
 /** GET /api/github/me: whether signing in is set up here. */
 export const mine = async (request, env) => json(200, { signIn: ready(env) }, 300);
 
 /** GET /api/github/login?day=2026-12-22: off to GitHub, with the day it is where you are. */
 export async function signIn(request, env) {
-  if (!ready(env)) return sorry('off'); const day = new URL(request.url).searchParams.get('day') || '', near = Math.abs(Date.parse(day) - Date.now()) < 3 * 864e5 && /^\d{4}-\d\d-\d\d$/.test(day), state = secret(), proof = secret();
+  if (!ready(env)) return sorry(env, 'off'); const day = new URL(request.url).searchParams.get('day') || '', near = Math.abs(Date.parse(day) - Date.now()) < 3 * 864e5 && /^\d{4}-\d\d-\d\d$/.test(day), state = secret(), proof = secret();
   // read:user, because "contributions in private and internal repositories are only included with the optional read:user scope"
   // (docs.github.com/en/graphql/reference/users). It's the smallest one that does
-  return go(`${web(env)}/login/oauth/authorize?` + new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: callback(request), scope: 'read:user', state, code_challenge: await hashed(proof), code_challenge_method: 'S256' }), `${state}.${proof}.${near ? day : today()}`);
+  return go(`${web(env)}/login/oauth/authorize?` + new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: callback(env, request), scope: 'read:user', state, code_challenge: await hashed(proof), code_challenge_method: 'S256' }), `${state}.${proof}.${near ? day : today()}`);
 }
 
 /** GET /api/github/callback: GitHub sends people back here. */
 export async function signedIn(request, env) {
-  if (!ready(env)) return sorry('off'); const q = new URL(request.url).searchParams, [state, proof, day] = (request.headers.get('cookie') || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]*)`))?.[1].split('.') || [];
-  if (q.get('error')) return sorry(q.get('error') === 'access_denied' ? 'no' : 'down');
-  if (!state || q.get('state') !== state || !q.get('code')) return sorry('late');           // ten minutes have gone, or it's somebody else's link
+  if (!ready(env)) return sorry(env, 'off'); const q = new URL(request.url).searchParams, [state, proof, day] = (request.headers.get('cookie') || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]*)`))?.[1].split('.') || [];
+  if (q.get('error')) return sorry(env, q.get('error') === 'access_denied' ? 'no' : 'down');
+  if (!state || q.get('state') !== state || !q.get('code')) return sorry(env, 'late');           // ten minutes have gone, or it's somebody else's link
   try {
-    const r = await fetch(`${web(env)}/login/oauth/access_token`, { method: 'POST', signal: soon(), headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': NAME }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code: q.get('code'), redirect_uri: callback(request), code_verifier: proof }) });
-    if (!r.ok) throw new Error('no token: ' + r.status); const { access_token: token, error } = await r.json(); if (error === 'bad_verification_code') return sorry('late'); if (!token) throw new Error('no token: ' + error);
-    let me, back; try { me = await ask(env, token, day); } finally { back = await giveBack(env, token); }
-    const y = year(me.counts, day, me.who); if (!y.total) return sorry('none');
-    return go(`${PAGE}?mine${back ? '' : '&kept'}#${pack(y)}`);
-  } catch (e) { console.warn(e.message); return sorry('down'); }
+    const r = await fetch(`${web(env)}/login/oauth/access_token`, { method: 'POST', signal: soon(), headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': NAME }, body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code: q.get('code'), redirect_uri: callback(env, request), code_verifier: proof }) });
+    if (!r.ok) throw new Error('no token: ' + r.status); const { access_token: token, error } = await r.json(); if (error === 'bad_verification_code') return sorry(env, 'late'); if (!token) throw new Error('no token: ' + error);
+    let me, done; try { me = await ask(env, token, day); } finally { done = await giveBack(env, token); }
+    const y = year(me.counts, day, me.who); if (!y.total) return sorry(env, 'none');
+    return go(back(env, `?mine${done ? '' : '&kept'}#${pack(y)}`));
+  } catch (e) { console.warn(e.message); return sorry(env, 'down'); }
 }
 async function ask(env, token, day) {
   const r = await fetch(`${api(env)}/graphql`, { method: 'POST', signal: soon(), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'user-agent': NAME }, body: JSON.stringify({ query: question(day) }) });

@@ -24,6 +24,17 @@ Online, on your own Cloudflare account. The free plan is enough to start with:
 npm run deploy
 ```
 
+### The pages somewhere else
+
+The pages can live at Vercel while this Worker stays on Cloudflare. Then nobody types, or sees, the Worker's address:
+visiting it leads to the pages, and signing in with GitHub goes through Vercel. The live connections of a race or the
+drawing do go to the Worker directly, because Vercel doesn't pass those on, so the address isn't a secret either.
+
+- `pages.txt` holds the address of the pages. With it, `put-online.mjs` in the folder above deploys both halves.
+- `pages/worker.mjs` makes the Worker's settings for that, from the usual ones.
+- `pages/make.mjs` makes the two files Vercel needs. Its build copies the pages from the Worker and checks each one
+  (`pages/copy.mjs`), so deploy the Worker first.
+
 `npm run build` puts the pages together from the project folders next to this one. The result is in `public/`,
 so this folder also works by itself.
 
@@ -54,7 +65,7 @@ All optional. Set each with `npx wrangler secret put NAME`.
 | `ADMIN_KEY` | Removing things. Choose something long |
 
 For the first two, register an app at GitHub, under Settings, Developer settings, OAuth apps. The callback URL
-is `https://<your address>/api/github/callback`.
+is `https://<your address>/api/github/callback`, with the address of the pages.
 
 To take somebody off a leaderboard (`who` is in what `/api/arena/<game>/<course>` returns):
 

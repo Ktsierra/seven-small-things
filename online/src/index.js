@@ -10,7 +10,8 @@ const text = (status, body) => new Response(body, { status, headers: { 'content-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url), [, api, what, ...rest] = url.pathname.split('/');
-    if (api !== 'api') return env.ASSETS.fetch(request);
+    // if the pages live somewhere else, that's where people belong. Only the copying (pages/copy.mjs) gets the files from here
+    if (api !== 'api') return env.PAGES && !request.headers.has('x-copying') ? Response.redirect(new URL(url.pathname + url.search, env.PAGES).href, 302) : env.ASSETS.fetch(request);
     if (what === 'arena') {                                    // /api/arena/<game>/<course>[/<private room>]
       const [game, course, room = ''] = rest;
       if (!GAMES[game]?.courses.includes(course) || (room && !/^[a-z0-9]{4,20}$/.test(room))) return text(404, 'No such course.');
