@@ -152,7 +152,7 @@ h1 { font-size: clamp(42px, 7.2vw, 92px); }
   #bench { grid-template-columns: minmax(0, 1fr); }
   #courses { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -14px; padding: 4px 14px; scrollbar-width: none; } #courses::-webkit-scrollbar { display: none; }
   #courses [data-course] { grid-template-columns: 54px auto; gap: 9px; min-height: 50px; padding: 5px 13px 5px 6px; font-size: 20px; scroll-snap-align: center; } #courses canvas { width: 54px; height: 36px; } #courses small { font-size: 13px; }
-  #start { flex: 1 1 100%; order: 1; } #start:has(#live:not([hidden])) #go { flex: 1 1 100%; } #go { order: 0; } #live, #tables { flex: 1; min-height: 52px; font-size: 21px; padding: 0 12px 2px; } [data-view=draw] #mute { display: none; }
+  #start { display: contents; } #go { order: 1; flex: 1; } #live, #tables { order: 2; flex: 1 1 40%; min-height: 50px; font-size: 21px; padding: 0 12px 2px; } #samples { order: 3; } [data-view=draw] #mute { display: none; }
   #board-courses small { white-space: normal; }
   #standings { width: 168px; font-size: 17px; top: 104px; } .card { box-shadow: 6px 8px 0 var(--ink); }
   .riders li { grid-template-columns: 20px 62px minmax(0, 1fr) auto; gap: 8px; } #lanes li { grid-template-columns: 62px minmax(0, 1fr) auto; } .riders canvas { width: 62px; height: 36px; } .riders b { font-size: 21px; } .riders span { font-size: 18px; } #ranks li { grid-template-areas: "n c b s" "n c x x"; } #ranks li::before { grid-area: n; } #ranks canvas { grid-area: c; } #ranks b { grid-area: b; } #ranks span { grid-area: s; } #ranks button { grid-area: x; justify-self: end; min-height: 44px; }
@@ -161,7 +161,7 @@ h1 { font-size: clamp(42px, 7.2vw, 92px); }
 @media (max-height: 560px) and (min-width: 600px) {
   [data-view=draw] #draw { grid-template: auto minmax(250px, 1fr) auto / auto minmax(0, 1fr) auto; } #actions { grid-row: 2 / 4; grid-column: 3; }
   #courses { grid-column: 1 / 3; grid-row: 3; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; margin: 0; padding: 4px; scrollbar-width: none; } #courses [data-course] { grid-template-columns: 1fr; min-height: 44px; padding: 3px 12px; font-size: 18px; } #courses canvas, #courses small { display: none; }
-  #start { flex-direction: column; align-items: stretch; gap: 6px; } #live, #tables { min-height: 44px; font-size: 20px; } #standings { top: 86px; font-size: 16px; width: 170px; gap: 2px; } #standings li { padding: 3px 8px 4px; }
+  #start { flex-flow: column nowrap; align-items: stretch; gap: 5px; } #start button { flex: none; } #actions { gap: 5px; } #actions:has(#live:not([hidden])) #samples { display: none; } #live, #tables { min-height: 44px; font-size: 20px; } #go { min-height: 50px; } #standings { top: 86px; font-size: 16px; width: 170px; gap: 2px; } #standings li { padding: 3px 8px 4px; }
 }
 
 #lanes .more { display: block; min-height: 0; padding: 8px 12px; font-weight: 700; background: none; }
