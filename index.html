@@ -15,9 +15,7 @@
 html, body { height: 100%; margin: 0; }
 h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }        /* for screen readers; the panels say it for everybody else */
 body { font: 400 18px/1.45 "Outfit", "Segoe UI", Arial, sans-serif; background: #fffefb; color: #15131f; overflow: hidden; }
-body { display: flex; flex-direction: column; } main { display: flex; flex: 1 1 0; }
-.story { margin: 0; padding: 11px clamp(20px, 3.4vw, 56px); font-size: 17px; line-height: 1.35; background: #15131f; color: #fffefb; text-align: center; text-wrap: balance; }
-.story a { display: inline; padding: 0; border-radius: 0; background: none; color: #ffd75e; font: inherit; text-decoration: underline; text-underline-offset: .2em; } .story a:hover { background: none; color: #fffefb; } .story a:focus-visible { outline-color: #ffd75e; }
+main { display: flex; height: 100%; }
 article { position: relative; flex: 1 1 0; overflow: hidden; background: var(--bg); color: var(--ink); transition: flex-grow .55s cubic-bezier(.3, .8, .3, 1); }
 article.open { flex-grow: 9; }
 h2 { margin: 0; font: var(--font); letter-spacing: var(--track, 0); line-height: 1; }
@@ -42,7 +40,7 @@ a { display: inline-flex; align-items: center; min-height: 58px; padding: 0 32px
 #line { --bg: #ffc933; --ink: #15131f; --hot: #ff8a5c; --hotink: #15131f; --frame: #15131f; --font: 700 1em "Fredoka", sans-serif; --track: -.02em; }
 h2 span { font-size: 1em; }
 @media (max-width: 860px), (max-aspect-ratio: 1/1) {
-  body { display: block; overflow: auto; } main { flex-direction: column; }
+  body { overflow: auto; } main { flex-direction: column; height: auto; min-height: 100%; }
   article { flex: none; height: 92px; transition: height .45s cubic-bezier(.3, .8, .3, 1); } article.open { height: calc(200px + 62vw + 128px); }
   .spine h2 { writing-mode: horizontal-tb; rotate: none; translate: 0 -50%; left: 22px; top: 50%; bottom: auto; font-size: 38px; } .in { width: 100%; padding: 24px 22px; gap: 18px; } .in h2 { font-size: 46px; } footer p { font-size: 16px !important; }
 }
@@ -50,7 +48,7 @@ h2 span { font-size: 1em; }
 </style>
 </head>
 <body>
-<header><h1>Seven things to play with</h1><p class="story">Claude made all seven in one night, left to its own ideas. The races and leaderboards came the next day, after some feedback. <a href="https://github.com/Ktsierra/seven-small-things">See the code</a></p></header>
+<header><h1>Seven things to play with</h1></header>
 <main id="shelf"></main>
 <script>
 {
