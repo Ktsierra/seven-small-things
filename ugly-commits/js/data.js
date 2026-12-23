@@ -6,19 +6,18 @@ export const today = (now = new Date()) => `${now.getFullYear()}-${String(now.ge
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/** Counts per day, from whatever people paste: `git log` dates, `uniq -c` output, or JSON. */
-export function read(text) {
-  const n = new Map(), add = (d, k) => { if (!Number.isNaN(time(d)) && k > 0) n.set(d, Math.min(9999, (n.get(d) || 0) + k)); };
-  if (/^\s*[[{]/.test(text)) { const j = JSON.parse(text), list = Array.isArray(j) ? j : j.contributions || []; for (const x of list.flat()) if (typeof x?.date === 'string') add(x.date.slice(0, 10), +(x.count ?? x.contributionCount ?? 1)); return n; }
-  // one date a line, maybe with a count in front of it. Dates inside commit messages don't count twice
-  for (const line of text.split('\n')) { const m = line.match(/^\s*(?:(\d{1,4})\s+)?(?:Date:\s+)?["']?(\d{4}-\d{2}-\d{2})(?!\d)/); if (m) add(m[2], m[1] ? +m[1] : 1); }
-  return n;
+/** Adds up [day, how many] pairs into counts per day. */
+export function tally(list) {
+  const n = new Map(); for (const [d, k] of list) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(time(d)) && k > 0) n.set(d, Math.min(9999, (n.get(d) || 0) + +k)); return n;
 }
+
+/** The Sunday it starts on, 52 whole weeks and a bit before the end. */
+export const first = (end = today()) => iso(time(end) - new Date(time(end)).getUTCDay() * DAY - (WEEKS - 1) * 7 * DAY);
 
 /** The 53 weeks that end today, Sunday first, like the squares everybody knows. */
 export function year(counts, end = today(), who = '') {
-  const last = time(end), first = last - new Date(last).getUTCDay() * DAY - (WEEKS - 1) * 7 * DAY, days = [];
-  for (let t = first; t <= last; t += DAY) days.push({ date: iso(t), n: counts.get(iso(t)) || 0 });
+  const last = time(end), days = [];
+  for (let t = time(first(end)); t <= last; t += DAY) days.push({ date: iso(t), n: counts.get(iso(t)) || 0 });
   // four levels of busy, split where your own days split
   const busy = days.map(d => d.n).filter(Boolean).sort((a, b) => a - b), cut = q => busy[Math.min(busy.length - 1, Math.floor(busy.length * q))] ?? 1, c = [cut(0.25), cut(0.5), cut(0.8)];
   for (const d of days) d.level = !d.n ? 0 : d.n > c[2] ? 4 : d.n > c[1] ? 3 : d.n > c[0] ? 2 : 1;
@@ -47,7 +46,7 @@ export function unpack(text) {
   const end = parseInt(m[2], 36) * DAY; if (!(end > 0 && end < 7e12)) return null; const ns = []; const v = c => A.indexOf(c);
   for (let i = 0; i < m[3].length; i++) { const c = m[3][i]; if (c === '_') { const k = v(m[3][++i] || '0'); for (let j = 0; j < k; j++) ns.push(0); } else if (c === '.') { ns.push(v(m[3][i + 1] || '0') * 62 + v(m[3][i + 2] || '0')); i += 2; } else ns.push(v(c)); }
   if (ns.length > 371 || ns.some(n => n < 0)) return null;
-  const counts = new Map(), first = end - new Date(end).getUTCDay() * DAY - (WEEKS - 1) * 7 * DAY; ns.forEach((n, i) => { if (n) counts.set(iso(first + i * DAY), n); });
+  const counts = new Map(), from = time(first(iso(end))); ns.forEach((n, i) => { if (n) counts.set(iso(from + i * DAY), n); });
   return { year: year(counts, iso(end), m[4]), yarn: +m[1] };
 }
 
