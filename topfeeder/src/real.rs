@@ -61,7 +61,9 @@ mod tests {
     }
     #[test]
     fn a_real_process_can_be_ended() {
-        let mut child = std::process::Command::new(if cfg!(windows) { "timeout" } else { "sleep" }).arg("60").spawn().unwrap();
+        // Windows' own "timeout" quits at once when there's no keyboard, as on a build server
+        let (wait, args): (_, &[&str]) = if cfg!(windows) { ("ping", &["-n", "60", "127.0.0.1"]) } else { ("sleep", &["60"]) };
+        let mut child = std::process::Command::new(wait).args(args).stdout(std::process::Stdio::null()).spawn().unwrap();
         let mut r = Real::new().unwrap();
         let id = r.poll().0.iter().find(|p| p.id.pid == child.id()).unwrap().id;
         // somebody else had this number before: hands off the new owner
