@@ -65,7 +65,7 @@ function start(genes = null) {
   // go through the packed form, so what we train is exactly what a link will contain
   const d = unpack(pack({ strokes, eyes: eyes.length ? eyes : guessEyes(), world })); body = buildBody(d.strokes);
   if (!body) { $('hint').textContent = 'That’s too small to have muscles. Draw it bigger.'; return; } hint(); if (race) endRace();
-  shared = d; picture = colourIn(d.strokes, body); actor = new Actor(body, picture, d.eyes); ghost = new Actor(body, picture, d.eyes); view('walk'); fit(); hire(); total = 0; first = null; taught = !!genes; mark = null; placed = null; train(genes, taught ? 'taught' : ''); if (invited) { const r = invited; invited = ''; lineUp(r); }
+  shared = d; picture = colourIn(d.strokes, body); actor = new Actor(body, picture, d.eyes); ghost = new Actor(body, picture, d.eyes); view('walk'); fit(); hire(); total = 0; first = null; taught = !!genes; mark = null; placed = null; train(genes, taught ? 'taught' : ''); if (invited) { const { room: r, world: w } = invited; invited = null; if (w !== world) { setWorld(w); train(champ?.genes || null, 'ground'); } lineUp(r); }
 }
 let shared = null, total = 0, taught = false;     // tries on every kind of ground, and whether somebody else drew it
 function guessEyes() { const s = scan(strokes); if (!s.box) return []; const { x0, x1, y0, y1 } = s.box, r = Math.max(9, Math.min(17, (x1 - x0) * 0.05)); let best = null; for (let y = y0 + r; y < y0 + (y1 - y0) * 0.6; y += 8) for (let x = x1 - r; x > x0 + (x1 - x0) * 0.35; x -= 8) { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) n += s.solid[Math.floor((y + j * r * 0.5) / 4) * s.FW + Math.floor((x + i * r * 0.5) / 4)] || 0; const q = n * 10 + (x - x0) / (x1 - x0) * 40 - (y - y0) / (y1 - y0) * 60; if (n > 15 && (!best || q > best.q)) best = { x, y, q }; } if (!best) return []; const w = r * 2.5, two = s.solid[Math.floor(best.y / 4) * s.FW + Math.floor((best.x - w) / 4)]; return (two ? [{ x: best.x - w, y: best.y, r }, { x: best.x, y: best.y, r }] : [{ x: best.x, y: best.y, r }]).map(e => ({ x: Math.round(e.x), y: Math.round(e.y), r })); }
@@ -133,16 +133,17 @@ function chart() {
   g.strokeStyle = '#e3ded4'; g.lineWidth = 2; for (let m = 5; m < top; m += top > 30 ? 10 : 5) { g.beginPath(); g.moveTo(4, Y(m)); g.lineTo(w - 4, Y(m)); g.stroke(); }
   wax(g, p, CRAYONS[shared?.strokes[0]?.c ?? 0], 7, 4); g.fillStyle = '#2b2a33'; g.beginPath(); g.arc(X(n - 1), Y(history[n - 1].far), 5, 0, 7); g.fill();
 }
-$('chart').onclick = e => { if (history.length < 2) return; const r = $('chart').getBoundingClientRect(), i = Math.max(0, Math.min(history.length - 1, Math.round(((e.clientX - r.left - 6) / (r.width - 14)) * (history.length - 1)))); const q = history[i]; play({ ...q, gen: i }); };
+const racingNow = () => !!race?.live && !race.over;        // no looking back in the middle of a race
+$('chart').onclick = e => { if (history.length < 2 || racingNow()) return; const r = $('chart').getBoundingClientRect(), i = Math.max(0, Math.min(history.length - 1, Math.round(((e.clientX - r.left - 6) / (r.width - 14)) * (history.length - 1)))); const q = history[i]; play({ ...q, gen: i }); };
 // the same with the arrow keys: step back through everything it has been
-$('chart').onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[e.key]; if (!by || history.length < 2) return; e.preventDefault(); const n = history.length - 1, i = Math.max(0, Math.min(n, (showing.gen ?? n) + by * Math.max(1, Math.round(n / 24)))); play({ ...history[i], gen: i }); const c = $('chart'); c.setAttribute('aria-valuenow', Math.round((i / n) * 100)); c.setAttribute('aria-valuetext', `Try ${history[i].tries}, ${Math.max(0, history[i].far).toFixed(1)} metres`); };
+$('chart').onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[e.key]; if (!by || history.length < 2 || racingNow()) return; e.preventDefault(); const n = history.length - 1, i = Math.max(0, Math.min(n, (showing.gen ?? n) + by * Math.max(1, Math.round(n / 24)))); play({ ...history[i], gen: i }); const c = $('chart'); c.setAttribute('aria-valuenow', Math.round((i / n) * 100)); c.setAttribute('aria-valuetext', `Try ${history[i].tries}, ${Math.max(0, history[i].far).toFixed(1)} metres`); };
 
 for (const [id, w] of Object.entries(WORLDS)) { const b = document.createElement('button'); b.type = 'button'; b.id = 'world-' + id; b.textContent = w.name; b.onclick = () => { if (id === world) return; setWorld(id); if (document.body.dataset.view === 'walk') train(champ?.genes || null, 'ground'); }; $('worlds').append(b); }
 function setWorld(id) { if (line && id !== world) unline(); world = id; placed = null; label2(); stage.set(id); document.body.classList.toggle('dark', stage.dark); [...$('worlds').children].forEach(b => b.setAttribute('aria-pressed', b.id === 'world-' + id)); }
 function leave() { unline(); if (race) endRace(); learner = null; clearTimeout(waitT); now = null; if (location.hash) history_clean(); view('draw'); }
 $('back').onclick = () => { leave(); settle(); hint(); };
 const history_clean = () => { try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} };
-$('first').onclick = () => { if (first) play({ genes: first, tries: 1, first: true, again: true }); };
+$('first').onclick = () => { if (first && !racingNow()) play({ genes: first, tries: 1, first: true, again: true }); };
 
 // ---------------------------------------------------------------- showing off
 let toastT = 0; const toast = t => { $('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').textContent = ''; }, Math.max(3200, t.length * 75)); };
@@ -159,7 +160,7 @@ let ac = null; addEventListener('pointerdown', () => { try { ac ||= new (window.
 function step(v) { if (!ac || !body || document.hidden) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; const f = 90 + 5200 / (body.nx * body.size + 20) * (0.9 + Math.random() * 0.2); o.frequency.setValueAtTime(f * 1.7, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05); g.gain.setValueAtTime(Math.min(0.09, v * 0.012), t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.1); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.12); }
 
 // ---------------------------------------------------------------- everybody else
-let line = null, room = '', invited = '', ticking = 0, mark = null, placed = null, busyPosting = false, cast = new Map();
+let line = null, room = '', invited = null, ticking = 0, mark = null, placed = null, busyPosting = false, cast = new Map();
 const ordinal = n => { const t = n % 100, u = n % 10; return n + (t > 10 && t < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][u] || 'th'); }, metres = v => `${Math.max(0, v).toFixed(1)} m`;
 const SOMEONE = () => ['Biscuit', 'Pickle', 'Waffle', 'Noodle', 'Button', 'Pepper', 'Muffin', 'Sprout', 'Turnip', 'Dumpling'][Math.floor(Math.random() * 10)] + ' ' + (2 + Math.floor(Math.random() * 97));
 const myCode = () => pack({ ...shared, world, genes: champ.genes }), label2 = () => { $('rank').textContent = placed ? `${ordinal(placed.rank)} of ${placed.total} on ${WORLDS[world].name.toLowerCase()}` : 'Leaderboard'; };
@@ -170,9 +171,9 @@ function walkerRow(r, text, me, extra) { const li = document.createElement('li')
 
 // once you have a name, the leaderboard hears about it whenever yours gets better
 async function climb() {
-  if (!SERVER || !player.name || !champ || busyPosting || taught && !champ.tries || champ.far < 0.5 || (mark && mark.world === world && (champ.far < mark.far + 0.25 || Date.now() - mark.t < 9000))) return;
-  busyPosting = true; const on = world, far = champ.far; mark = { world: on, far, t: Date.now() };
-  try { const d = await post('first-steps', on, '', myCode()); if (on === world) { if (placed && d.rank < placed.rank) toast(`Up to ${ordinal(d.rank)}!`); placed = d; label2(); } } catch (e) { mark.far = 1e9; if (/ours|line for line/.test(e.message)) toast(e.message); }
+  if (!SERVER || !player.name || !champ || busyPosting || taught || champ.far < 0.5 || (mark && mark.world === world && (champ.far < mark.far + 0.25 || Date.now() - mark.t < 9000))) return;
+  busyPosting = true; const on = world, far = champ.far, before = mark?.world === on ? mark.far : 0; mark = { world: on, far, t: Date.now() };
+  try { const d = await post('first-steps', on, '', myCode()); if (on === world) { if (placed && d.rank < placed.rank) toast(`Up to ${ordinal(d.rank)}!`); placed = d; label2(); } } catch (e) { if (/ours|line for line/.test(e.message)) { mark.far = 1e9; toast(e.message); } else mark.far = before; }        // anything else is worth another try in a while
   busyPosting = false;
 }
 
@@ -180,7 +181,7 @@ function lineUp(where = '') {
   if (race) endRace(); unline(); room = where; const w = WORLDS[world].name.toLowerCase(); $('lineup').hidden = false; document.body.classList.add('lined'); $('lineup-title').textContent = room ? `Race a friend on ${w}` : `Next race: ${w}`; $('lineup-note').textContent = 'Walking to the start…'; $('lanes').replaceChildren(); $('again').hidden = true; $('invite').hidden = false; $('invite').textContent = room ? 'Copy the invitation' : 'Race a friend';
   const mine = line = new Line('first-steps', world, room, m => { if (line === mine) hear(m); }); $('join').hidden = !!player.name; $('join-name').value = player.name || SOMEONE(); if (player.name) enter();
 }
-function enter() { $('join').hidden = true; if (!champ) { const l = line; setTimeout(() => { if (line === l) enter(); }, 300); return; } line.enter(myCode()); }
+function enter() { $('join').hidden = true; if (!champ) { const l = line; setTimeout(() => { if (line === l) enter(); }, 300); return; } line.enter(myCode(), !taught); }
 function unline() { clearInterval(ticking); line?.close(); line = null; $('lineup').hidden = true; document.body.classList.remove('lined'); if (location.hash.startsWith('#room-')) history_clean(); room = ''; }
 $('join').onsubmit = e => { e.preventDefault(); if (!$('join-name').value.trim()) return $('join-name').focus(); player.name = $('join-name').value; enter(); climb(); };
 $('live').onclick = () => lineUp(); $('again').onclick = () => { if (race) endRace(); play(champ); $('again').hidden = true; $('lanes').replaceChildren(); if (line) enter(); else lineUp(room); }; $('unline').onclick = () => { if (race) { endRace(); play(champ); } unline(); };
@@ -188,17 +189,17 @@ $('invite').onclick = async () => { if (!room) lineUp(newRoom()); const link = l
 const more = n => { if (!(n > 0)) return []; const li = document.createElement('li'); li.className = 'more'; li.textContent = `and ${n} more`; return [li]; };
 let grid = { field: [], at: 0, here: 1 }, refreshed = 0;
 function hear(m) {
-  if (m.t === 'lost') { if (!race) $('lineup-note').textContent = 'The connection dropped. Trying again…'; return; }
+  if (m.t === 'lost') { clearInterval(ticking); if (!race && $('again').hidden) $('lineup-note').textContent = 'The connection dropped. Trying again…'; return; }
   if (m.t === 'no') { $('lineup-note').textContent = m.why; line.entry = null; $('again').hidden = false; return; }
   if (m.t === 'race') { if (m.field.some(f => f.live && f.who === line.who)) startRace(m); return; }
   if (m.t === 'hello' || m.t === 'grid' || m.t === 'here') { grid = { ...grid, ...m }; if (!race) waiting(); }
 }
 function waiting() {
-  const { field } = grid, inn = field.some(f => f.who === line.who); if (field.length || !$('again').hidden === false) $('lanes').replaceChildren(...field.map(f => walkerRow(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who)), ...more(grid.in - field.length)); clearInterval(ticking);
+  const { field } = grid, inn = field.some(f => f.who === line.who); if ($('again').hidden) $('lanes').replaceChildren(...field.map(f => walkerRow(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who)), ...more(grid.in - field.length)); clearInterval(ticking);
   const say = () => {
     if (race || !line) return; const left = Math.ceil((grid.at - line.now) / 1000), others = grid.here - 1; if (!$('again').hidden) return;
     $('lineup-note').textContent = grid.at ? (left > 0 ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? ' If nobody else comes, somebody will keep you company.' : learner && inn ? ' Yours is still practising.' : '') : room ? (inn ? 'It starts when your friend has lined up. Send them the invitation. Yours keeps practising.' : 'Your friend’s race.') : others > 0 ? `${others} other${others === 1 ? '' : 's'} here.` : 'Nobody else is here yet.';
-    if (inn && left > 1 && left < 5 && refreshed !== grid.at && champ && line.entry !== myCode()) { refreshed = grid.at; line.enter(myCode()); }       // it has learned something since
+    if (inn && left > 1 && left < 5 && refreshed !== grid.at && champ && line.entry !== myCode()) { refreshed = grid.at; line.enter(myCode(), !taught); }       // it has learned something since
   }; say(); ticking = setInterval(say, 250);
 }
 function startRace(m) {
@@ -218,17 +219,17 @@ function together(mine, left) {
   return r.over ? r.mine : mine;
 }
 
-let table = { board: [], week: [] }, span = 'week', from = 'draw';
+let table = { board: [], week: [] }, span = 'week', from = 'draw', looking = 'grass';
 async function showBoard() {
-  if (document.body.dataset.view !== 'board') from = document.body.dataset.view; if (race) endRace(); unline(); view('board'); marks(); $('ranks').replaceChildren(); $('board-note').textContent = 'Looking it up…'; const on = world;
-  try { const d = await boards('first-steps', on, ''); if (on !== world) return; table = d; ranks(); } catch (e) { $('board-note').textContent = e.message; }
+  if (document.body.dataset.view !== 'board') { from = document.body.dataset.view; looking = world; } if (race) endRace(); unline(); view('board'); marks(); $('ranks').replaceChildren(); $('board-note').textContent = 'Looking it up…'; const on = looking;
+  try { const d = await boards('first-steps', on, ''); if (on !== looking) return; table = d; ranks(); } catch (e) { $('board-note').textContent = e.message; }
 }
-const marks = () => { [...$('board-worlds').children].forEach(b => b.setAttribute('aria-pressed', b.id === 'board-' + world)); $('span-week').setAttribute('aria-pressed', span === 'week'); $('span-all').setAttribute('aria-pressed', span === 'all'); };
+const marks = () => { [...$('board-worlds').children].forEach(b => b.setAttribute('aria-pressed', b.id === 'board-' + looking)); $('span-week').setAttribute('aria-pressed', span === 'week'); $('span-all').setAttribute('aria-pressed', span === 'all'); };
 function ranks() {
   marks(); const list = span === 'week' ? table.week : table.board; $('board-note').textContent = list.length ? '' : 'Nobody has walked here yet. Yours could be the first.';
-  $('ranks').replaceChildren(...list.map(r => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Race it'; b.setAttribute('aria-label', `Race ${r.name}’s creature`); b.onclick = () => { const o = meet(r.code); if (!o) return; rival = { ...o, name: r.name, world, far: r.metres, told: false }; if (from === 'walk' && champ && !taught) { view('walk'); fit(); play(champ); schedule(); toast(`${r.name}’s is ready when you are.`); } else { leave(); hint(); settle(); } }; return walkerRow(r, metres(r.metres), false, b); }));
+  $('ranks').replaceChildren(...list.map(r => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Race it'; b.setAttribute('aria-label', `Race ${r.name}’s creature`); b.onclick = () => { const o = meet(r.code); if (!o) return; rival = { ...o, name: r.name, world: looking, far: r.metres, told: false }; if (from === 'walk' && champ && !taught) { view('walk'); fit(); if (looking !== world) { setWorld(looking); train(champ.genes, 'ground'); } else { play(champ); schedule(); } toast(`${r.name}’s is ready when you are.`); } else { leave(); hint(); settle(); } }; return walkerRow(r, metres(r.metres), false, b); }));
 }
-for (const [id, w] of Object.entries(WORLDS)) { const b = document.createElement('button'); b.type = 'button'; b.id = 'board-' + id; b.textContent = w.name; b.onclick = () => { if (from === 'walk' && id !== world) from = 'draw'; setWorld(id); showBoard(); }; $('board-worlds').append(b); }
+for (const [id, w] of Object.entries(WORLDS)) { const b = document.createElement('button'); b.type = 'button'; b.id = 'board-' + id; b.textContent = w.name; b.onclick = () => { looking = id; showBoard(); }; $('board-worlds').append(b); }
 $('tables').onclick = $('rank').onclick = showBoard; $('span-week').onclick = () => { span = 'week'; ranks(); }; $('span-all').onclick = () => { span = 'all'; ranks(); };
 $('board-back').onclick = () => { if (from === 'walk' && now) { view('walk'); fit(); schedule(); } else { leave(); settle(); hint(); } };
 $('tables').hidden = $('online').hidden = !SERVER;
@@ -238,7 +239,7 @@ function fit() { const p = ($('panel').offsetParent ? $('panel') : $('lineup')).
 addEventListener('resize', () => { if (document.body.dataset.view === 'walk') fit(); else paint(); }); new ResizeObserver(() => { if (!live && document.body.dataset.view === 'draw') paint(); }).observe($('easel'));
 const refit = new ResizeObserver(() => { if (document.body.dataset.view === 'walk') fit(); }); refit.observe($('panel')); refit.observe($('lineup'));      // the buttons can need another row
 $('wake').onclick = () => start(); setWorld('grass'); settle(); requestAnimationFrame(loop);
-const opened = () => { const inv = /^#room-([a-z0-9]{4,20})-([a-z]+)$/.exec(location.hash); if (inv && WORLDS[inv[2]]) { if (SERVER) { invited = inv[1]; leave(); setWorld(inv[2]); $('hint').textContent = `You’re invited to a race on ${WORLDS[inv[2]].name.toLowerCase()}. Draw something and wake it up.`; } return; } const l = unpack(location.hash); if (!l || !buildBody(l.strokes)) return; if (strokes.length) keep(); rival = null; given = l.genes; mark = null; strokes = l.strokes; eyes = l.eyes; setWorld(l.world); settle(); start(l.genes); };
+const opened = () => { const inv = /^#room-([a-z0-9]{4,20})-([a-z]+)$/.exec(location.hash); if (inv && WORLDS[inv[2]]) { if (SERVER) { invited = { room: inv[1], world: inv[2] }; leave(); setWorld(inv[2]); $('hint').textContent = `You’re invited to a race on ${WORLDS[inv[2]].name.toLowerCase()}. Draw something and wake it up.`; } return; } const l = unpack(location.hash); if (!l || !buildBody(l.strokes)) return; if (strokes.length) keep(); rival = null; given = l.genes; mark = null; strokes = l.strokes; eyes = l.eyes; setWorld(l.world); settle(); start(l.genes); };
 opened(); addEventListener('hashchange', opened);
 document.fonts?.ready.then(() => { if (document.body.dataset.view === 'draw') paint(); });
 window.firstSteps = { get now() { return now; }, get champ() { return champ; }, get tries() { return tries; }, get history() { return history; }, get showing() { return showing; }, get race() { return race; }, get rival() { return rival; }, play, calm, get body() { return body; }, get line() { return line; }, get placed() { return placed; } };
