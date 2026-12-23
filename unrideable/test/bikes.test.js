@@ -123,5 +123,11 @@ test('our own maths is close enough to the real thing', () => {
 // the physics changed: fine if you meant to, but every score so far was for another game.
 test('every ride comes out the same to the last bit', () => {
   const h = createHash('sha256'); for (const id of Object.keys(COURSES)) for (const s of Object.values(SAMPLES)) { const r = simulate(unpack(pack(s)), id); h.update(Float64Array.from([r.time, ...r.nodes.flatMap(n => [n.x, n.y, n.vx, n.vy])])); }
-  assert.equal(h.digest('hex').slice(0, 16), '61e199af446ddff4');
+  assert.equal(h.digest('hex').slice(0, 16), '9eeeeea4d76caa14');
+});
+
+test('the paper says what really went wrong', async () => {
+  const { verdict } = await import('../js/verdict.js'), of = (d, id) => verdict(simulate(unpack(pack(d)), id));
+  assert.match(of(proper({ pedals: null, chain: [] }), 'stage').head, /Nothing to push/); assert.match(of(proper({ chain: [] }), 'muro').head, /hill|decorative/); assert.match(of(SAMPLES.classic, 'muro').head, /wall|heavy/i);
+  for (const id of Object.keys(COURSES)) { const v = of(SAMPLES.proper, id); assert.ok(v.head && v.sub && v.score === 4, `${id}: ${v.head}`); }
 });

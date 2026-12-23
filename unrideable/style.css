@@ -152,7 +152,8 @@ h1 { font-size: clamp(42px, 7.2vw, 92px); }
   #bench { grid-template-columns: minmax(0, 1fr); }
   #courses { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -14px; padding: 4px 14px; scrollbar-width: none; } #courses::-webkit-scrollbar { display: none; }
   #courses [data-course] { grid-template-columns: 54px auto; gap: 9px; min-height: 50px; padding: 5px 13px 5px 6px; font-size: 20px; scroll-snap-align: center; } #courses canvas { width: 54px; height: 36px; } #courses small { font-size: 13px; }
-  #start { flex: 1; order: 1; } #live, #tables { min-height: 58px; font-size: 21px; padding: 0 12px 2px; }
+  #start { flex: 1 1 100%; order: 1; } #start:has(#live:not([hidden])) #go { flex: 1 1 100%; } #go { order: 0; } #live, #tables { flex: 1; min-height: 52px; font-size: 21px; padding: 0 12px 2px; } [data-view=draw] #mute { display: none; }
+  #board-courses small { white-space: normal; }
   #standings { width: 168px; font-size: 17px; top: 104px; } .card { box-shadow: 6px 8px 0 var(--ink); }
   .riders li { grid-template-columns: 20px 62px minmax(0, 1fr) auto; gap: 8px; } #lanes li { grid-template-columns: 62px minmax(0, 1fr) auto; } .riders canvas { width: 62px; height: 36px; } .riders b { font-size: 21px; } .riders span { font-size: 18px; } #ranks li { grid-template-areas: "n c b s" "n c x x"; } #ranks li::before { grid-area: n; } #ranks canvas { grid-area: c; } #ranks b { grid-area: b; } #ranks span { grid-area: s; } #ranks button { grid-area: x; justify-self: end; min-height: 44px; }
   #board-courses { grid-template-columns: repeat(2, minmax(0, 1fr)); } #board-courses [data-course] { grid-template-columns: 1fr; padding: 8px 12px; font-size: 20px; } #board-courses canvas { display: none; }
@@ -164,3 +165,5 @@ h1 { font-size: clamp(42px, 7.2vw, 92px); }
 }
 
 #lanes .more { display: block; min-height: 0; padding: 8px 12px; font-weight: 700; background: none; }
+/* with the online buttons there, the bar is a tight fit */
+@media (min-width: 1101px) { #actions { gap: 12px 14px; } #start { gap: 8px; } #actions:has(#live:not([hidden])) #go { padding: 0 34px 2px; } #live { padding: 0 20px 2px; } #tables { padding: 0 16px 2px; } #actions:has(#live:not([hidden])) #samples { gap: 2px; } #actions:has(#live:not([hidden])) #samples button { padding: 0 7px; } }

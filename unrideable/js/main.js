@@ -110,7 +110,7 @@ const HINT = $('hint').textContent;
 function duel() { // what the dare looks like on the bench
   const b = $('duel'); b.hidden = !sent && !rival; b.textContent = rival ? 'Forget their bicycle' : 'Draw my own and race it';
   $('live').textContent = invited ? 'Join the race' : 'Race live';
-  $('hint').textContent = invited ? `You’re invited to a race on ${COURSES[course].name}. Draw your bicycle, then join it.` : rival ? `${rival.name ? rival.name + '’s bicycle' : 'Theirs'} will ride along as a ghost. Draw something better.` : sent ? 'Someone sent you this bicycle. Ride it, or fix it first.' : HINT;
+  $('hint').textContent = invited ? `You’re invited to a race on ${COURSES[invited.course].name}. Draw your bicycle, then join it.` : rival ? `${rival.name ? rival.name + '’s bicycle' : 'Theirs'} will ride along as a ghost. Draw something better.` : sent ? 'Someone sent you this bicycle. Ride it, or fix it first.' : HINT;
 }
 $('duel').onclick = () => { if (rival) { rival = null; sent = null; duel(); return; } clean(); paint(); };
 function clean() { if (sent && !rival) rival = { d: structuredClone(sent) };        // after trying theirs, a new one is an answer to it
@@ -140,7 +140,7 @@ pickers($('courses'), go);
 
 // ---------------------------------------------------------------- riding
 const scene = new Scene($('stage'));
-let invited = '';                                  // the friend's race we still need a bicycle for
+let invited = null;                                // { room, course }: the friend's race we still need a bicycle for
 let sent = null, rival = null, ghost = null;     // a bicycle from a link, the one we've been dared to beat, and its ride
 let race = null;                                  // a live one: everybody's rides, and when it started
 let ride = null, raf = 0, last = 0, bank = 0, photo = null, slow = 1;
@@ -287,30 +287,31 @@ function rider(r, text, me, extra) {
 
 // after riding alone: a place on the leaderboard
 let posting = 0;
+const theirs = () => !!sent && pack(sent) === pack(drawing);        // somebody else's bicycle, untouched
 function record() {
   const r = ride.result, old = best[course], ahead = !old || (r.won ? !old.won || r.time < old.time : !old.won && r.metres > old.metres);
   if (ahead && r.metres >= 1) { best[course] = { metres: r.metres, time: r.time, won: r.won }; try { localStorage.setItem('best', JSON.stringify(best)); } catch {} choosen(); }
-  $('post').hidden = !SERVER || r.metres < 1; $('post').querySelector('.pair').hidden = !!player.name; $('post-note').textContent = player.name ? '' : 'Pick a name for the leaderboard.'; $('post-name').value ||= player.name || GINO(); if (SERVER && player.name && r.metres >= 1) send();
+  $('post').hidden = !SERVER || r.metres < 1 || theirs(); if ($('post').hidden) return; $('post').querySelector('.pair').hidden = !!player.name; $('post-note').textContent = player.name ? '' : 'Pick a name for the leaderboard.'; $('post-name').value ||= player.name || GINO(); if (player.name) send();
 }
 async function send() {
   const n = ++posting, on = course; $('post-note').textContent = 'Checking your ride…';
-  try { const d = await post('unrideable', on, room, pack(drawing)); if (n !== posting) return; $('post-note').textContent = d.improved ? `${ordinal(d.rank)} of ${d.total} on ${COURSES[on].name}.` : `Your best is still ${ordinal(d.rank)} of ${d.total} on ${COURSES[on].name}.`; } catch (e) { if (n === posting) $('post-note').textContent = e.message; }
+  try { const d = await post('unrideable', on, '', pack(drawing)); if (n !== posting) return; $('post-note').textContent = d.improved ? `${ordinal(d.rank)} of ${d.total} on ${COURSES[on].name}${d.name === player.name ? '' : `, as “${d.name}”`}.` : `Your best is still ${ordinal(d.rank)} of ${d.total} on ${COURSES[on].name}.`; } catch (e) { if (n === posting) $('post-note').textContent = e.message; }
 }
 $('post').onsubmit = e => { e.preventDefault(); if (!$('post-name').value.trim()) return $('post-name').focus(); player.name = $('post-name').value; $('post').querySelector('.pair').hidden = true; send(); };
 
 // the start line
 function lineUp(where = '') {
-  invited = ''; duel();
+  invited = null; duel();
   cancelAnimationFrame(raf); race = null; hush(); room = where; view('grid'); $('grid-title').textContent = room ? `Race a friend on ${COURSES[course].name}` : `Next race: ${COURSES[course].name}`; $('grid-toast').textContent = ''; $('lanes').replaceChildren(); $('grid-note').textContent = 'Walking to the start line…'; $('join-name').value = player.name || GINO();
   const mine = line = new Line('unrideable', course, room, m => { if (line === mine) hear(m); }); $('join').hidden = false; $('invite').textContent = room ? 'Copy the invitation' : 'Race a friend'; if (player.name && drawing.frame.length) enter();
   $('join').querySelector('button').textContent = drawing.frame.length ? 'Line up' : 'Draw a bicycle first';
 }
-function enter() { player.name = $('join-name').value; $('join').hidden = true; line.enter(pack(drawing)); sound.start(); }
-$('join').onsubmit = e => { e.preventDefault(); if (!drawing.frame.length) { const r = room; leaveGrid(); invited = r; duel(); return; } if (!$('join-name').value.trim()) return $('join-name').focus(); enter(); };
+function enter() { player.name = $('join-name').value; $('join').hidden = true; line.enter(pack(drawing), !theirs()); sound.start(); }
+$('join').onsubmit = e => { e.preventDefault(); if (!drawing.frame.length) { const r = { room, course }; leaveGrid(); if (r.room) invited = r; duel(); return; } if (!$('join-name').value.trim()) return $('join-name').focus(); enter(); };
 const more = n => { if (!(n > 0)) return []; const li = document.createElement('li'); li.className = 'more'; li.textContent = `and ${n} more`; return [li]; };
 let grid = { field: [], at: 0, here: 1 };
 function hear(m) {
-  if (m.t === 'lost') { if (document.body.dataset.view === 'grid') $('grid-note').textContent = 'The connection dropped. Trying again…'; return; }
+  if (m.t === 'lost') { clearInterval(clock); if (document.body.dataset.view === 'grid') $('grid-note').textContent = 'The connection dropped. Trying again…'; return; }
   if (m.t === 'no') { $('grid-toast').textContent = m.why; $('join').hidden = false; line.entry = null; return; }
   if (m.t === 'race') return m.field.some(f => f.live && f.who === line.who) ? startRace(m) : undefined;
   if (m.t === 'hello' || m.t === 'grid' || m.t === 'here') { grid = { ...grid, ...m }; lanes(); }
@@ -350,14 +351,14 @@ function results() {
   $('places').replaceChildren(...field.map((f, i) => rider(f, feat(f) + (f.live ? '' : f.ours ? ', one of ours' : ', record'), i === me))); view('podium'); $('podium').scrollTop = 0; const r = field[me], old = best[course]; if (!old || (r.won ? !old.won || r.time < old.time : !old.won && r.metres > old.metres)) { best[course] = { metres: r.metres, time: r.time, won: r.won }; try { localStorage.setItem('best', JSON.stringify(best)); } catch {} choosen(); }
 }
 $('rematch').onclick = () => { if (!line) return lineUp(room); race = null; view('grid'); $('join').hidden = true; enter(); lanes(); };
-$('press').onclick = () => { while (!ride.over) { ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); } race = null; hush(); ghost = null; finish(); };
-$('live').onclick = () => lineUp(invited);
+$('press').onclick = () => { room = ''; while (!ride.over) { ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); } race = null; hush(); ghost = null; finish(); };
+$('live').onclick = () => { if (!invited) return lineUp(); const { room: r, course: c } = invited; go(c); lineUp(r); };
 
 // the leaderboard
 let table = { board: [], week: [] };
 async function showBoard() {
   view('board'); choosen(); $('ranks').replaceChildren(); $('board-note').textContent = 'Fetching the results…'; const on = course;
-  try { const d = await boards('unrideable', on, room); if (on !== course) return; table = d; ranks(); } catch (e) { $('board-note').textContent = e.message; }
+  try { const d = await boards('unrideable', on, ''); if (on !== course) return; table = d; ranks(); } catch (e) { $('board-note').textContent = e.message; }
 }
 function ranks() {
   const list = span === 'week' ? table.week : table.board; $('span-week').setAttribute('aria-pressed', span === 'week'); $('span-all').setAttribute('aria-pressed', span === 'all');

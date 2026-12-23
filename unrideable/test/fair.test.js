@@ -20,6 +20,11 @@ test('a proper bicycle drawn up to 12 units off still gets there', () => {
   assert.ok(Math.min(...far) > 80, `one stopped after ${Math.min(...far)} m`);
 });
 
+test('a plain diamond frame, drawn by somebody who knows bicycles, usually makes it', () => {
+  const P = (x, y) => ({ x: x + rnd() * 12, y: y + rnd() * 12 }), R = { x: 172, y: 262 }, plain = () => { const s = P(240, 125), h = P(410, 128), b = P(290, 262), bars = { x: h.x - 4, y: h.y - 24 }, seat = { x: s.x - 4, y: s.y - 14 }; return { frame: [[s, b], [s, h], [b, h], [s, R], [b, R], [bars, h, FRONT], [seat, s]], saddle: seat, bars, pedals: b, chain: [[{ x: R.x - 14, y: R.y - 14 }, { x: b.x + 14, y: b.y - 14 }, { x: b.x + 14, y: b.y + 14 }, { x: R.x - 14, y: R.y + 14 }, { x: R.x - 14, y: R.y - 14 }]] }; }, some = Array.from({ length: 10 }, () => unpack(pack(plain())));
+  const won = id => some.filter(d => simulate(d, id).result.won).length; assert.ok(won('stage') >= 8, 'the first course is for everybody');        // 98 in 100, over a larger sample assert.ok(won('scale') >= 8); const hard = won('pave'); assert.ok(hard >= 2 && hard <= 9, `the cobbles should be hard, not impossible: ${hard} of 10`);
+});
+
 test('pedals on the front axle never cost you the wheel', () => {
   for (let i = 0; i < 400; i++) {
     const a = analyse(shake(SAMPLES.velocipede, 9));

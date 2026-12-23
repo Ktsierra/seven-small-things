@@ -25,7 +25,7 @@ const LIST = [
     id: 'pave', name: 'Il pavé', asks: 'Will the frame hold?', finish: 150, cheer: [[-4, 14], [44, 56], [92, 104], [138, 166]], stones: [[18, 58], [68, 132]],
     marks: [[9, 'Start ramp'], [18, 'Sector one'], [62, 'A rest'], [68, 'Sector two'], [104, 'The bad bit']],
     profile: [...RAMP, [18, 0], [40, 0.25], [58, 0], [68, 0.1], [90, -0.2], [118, 0.15], [132, 0], [205, 0]],
-    bumps: m => rough(m, 18, 58) * (0.026 * sine(m * 6.1) + 0.014 * sine(m * 14.9)) + rough(m, 68, 104) * (0.034 * sine(m * 5.3) + 0.016 * sine(m * 13.7)) + rough(m, 104, 132) * (0.05 * sine(m * 4.7) + 0.016 * sine(m * 11.9)),
+    bumps: m => rough(m, 18, 58) * (0.0182 * sine(m * 6.1) + 0.0098 * sine(m * 14.9)) + rough(m, 68, 104) * (0.0238 * sine(m * 5.3) + 0.0112 * sine(m * 13.7)) + rough(m, 104, 132) * (0.035 * sine(m * 4.7) + 0.0112 * sine(m * 11.9)),
   },
   {
     id: 'muro', name: 'Il muro', asks: 'Can it climb?', finish: 130, push: 1.9, pace: 500, cheer: [[-4, 14], [34, 118], [122, 146]], stones: [[74, 92]],

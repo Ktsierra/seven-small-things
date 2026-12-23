@@ -24,14 +24,15 @@ export class Line {
     ws.onopen = () => { this.beat = setInterval(() => { if (Date.now() - heard > 45_000) return ws.close(); ws.send('ping'); }, 15_000); };
     ws.onmessage = e => {
       heard = Date.now(); if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.now) this.off = m.now - Date.now();
-      if (m.t === 'hello') { this.who = m.who; this.wait = 400; if (this.entry) this.enter(this.entry); }        // back again: get back on the grid
+      if (m.t === 'hello') { this.who = m.who; this.wait = 400; if (this.entry) this.enter(this.entry, this.own); }        // back again: get back on the grid
       if (m.t === 'race' && m.field.some(f => f.live && f.who === this.who)) this.entry = null;
       this.hear(m);
     };
     ws.onclose = () => { clearInterval(this.beat); if (this.closed) return; this.hear({ t: 'lost' }); setTimeout(() => this.open(), this.wait); this.wait = Math.min(15_000, this.wait * 2); };
   }
   say(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
-  enter(code) { this.entry = code; this.say({ t: 'enter', code, name: player.name }); }
+  /** own: whether it may go on the leaderboard as yours */
+  enter(code, own = true) { this.entry = code; this.own = own; this.say({ t: 'enter', code, own, name: player.name }); }
   leave() { this.entry = null; this.say({ t: 'leave' }); }
   close() { this.closed = true; clearInterval(this.beat); this.ws.close(); }
   /** The server's clock, as well as we know it. */

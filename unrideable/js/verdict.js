@@ -10,7 +10,7 @@ const DONE = {
 export function verdict(ride) {
   const r = ride.report, res = ride.result, m = Math.floor(res.metres), did = k => res.events.some(e => e.what === k);
   const tubes = ride.report.tubes;
-  const bent = ride.maxBend > 0.3;
+  const slow = res.cause === 'broom' || res.cause === 'stopped', bent = ride.maxBend > 0.3 || (slow && ride.drag > 1.5);        // a frame can sag at its corners without any tube bending
   let head, sub;
   const noChain = r.drive === 'none';
 
@@ -21,7 +21,6 @@ export function verdict(ride) {
     else { head = { stage: ['It rides', 'An actual bicycle'], pave: ['Survives the cobbles', 'Shaken, not broken'], muro: ['Over the wall', 'It climbs'], scale: ['Takes the stairs'], porto: ['Clears the harbour', 'It flies'], luna: ['One giant leap'] }[ride.course.id]; sub = DONE[ride.course.id](m); }
   }
   else if (res.cause === 'water') { head = ['Bicycle goes for a swim', 'Falls short of the ferry']; sub = `The gap was a little wider than the jump. After ${m} metres the harbour took over.`; }
-  else if (res.cause === 'broom') { const steep = ride.course.id === 'muro'; head = steep && r.drive !== 'none' ? ['The wall wins', 'Too heavy for the hill'] : ['Swept up by the broom wagon', 'Slower than walking']; sub = steep && r.drive !== 'none' ? `It ran out of legs after ${m} metres. Every tube weighs something, and this one had to carry them all uphill.` : `After ${m} metres it was going slower than the people watching. The broom wagon collects those.`; }
   else if (res.cause === 'cliff') {
     if (r.steer.why === 'no-bars' || r.steer.why === 'bars-loose') { head = ['No handlebars, no road', 'Steers by hoping']; sub = 'The hairpin asked for a left turn. Nothing on this bicycle was able to help.'; }
     else if (r.steer.why === 'bars-on-frame') { head = ['Handlebars turn nothing']; sub = 'They were attached to the frame instead of the front wheel. A fine place to rest your hands on the way down.'; }
@@ -43,6 +42,7 @@ export function verdict(ride) {
     else if (!r.pedals && ride.drawing.pedals) { head = ['Leaves its pedals behind', 'Pedals stay home']; sub = `They were floating next to the bicycle, not joined to it. It coasted ${m} metres without them.`; }
     else if (did('pedals-too-far')) { head = ['Feet can’t find the pedals']; sub = 'The pedals were drawn somewhere over there. The rider’s legs were not.'; }
     else if (bent) { head = ['Sags, scrapes, stops']; sub = `The frame bent until something dragged. ${m} metres.`; }
+    else if (res.cause === 'broom') { const steep = ride.course.id === 'muro'; head = steep && r.drive !== 'none' ? ['The wall wins', 'Too heavy for the hill'] : ['Swept up by the broom wagon', 'Slower than walking']; sub = steep && r.drive !== 'none' ? `It ran out of legs after ${m} metres. Every tube weighs something, and this one had to carry them all uphill.` : `After ${m} metres it was going slower than the people watching. The broom wagon collects those.`; }
     else { head = ['Comes to a stop']; sub = `${m} metres, and then no more metres.`; }
   }
 

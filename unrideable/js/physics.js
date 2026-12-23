@@ -47,6 +47,7 @@ export class Ride {
     this.still = 0;
     this.fallen = 0;
     this.crank = 0;
+    this.drag = 0;
     this.#frame();
     this.#rider();
   }
@@ -250,7 +251,7 @@ export class Ride {
     if (!this.F) this.#flat();
     const h = DT / SUB, fall = this.g * h, damp = 1 - 0.02 * h, G = this.ground, { wheels } = this;
     const { X, Y, PX, PY, VX, VY, W, R, on, NX, NY, la, lb, rest, stiff, most, slack, lf, ls, ld, lw, ba, bb, bc, bs, br, bk, bm, size, bf, bt, bd, bw } = this.F, n = X.length, m = la.length, q = ba.length;
-    this.time += DT; ls.fill(0); bt.fill(0);
+    this.time += DT; ls.fill(0); bt.fill(0); let scraped = false;
     // air: a rider bolt upright is a sail, one bent over low handlebars hardly notices
     const c = this.chest.i, up = Math.max(0.25, Math.min(1, (Y[this.hip.i] - Y[c]) / 86 - Math.max(0, X[c] - X[this.hip.i]) / 150)); VX[c] *= 1 - Math.min(0.5, AIR * up * Math.abs(VX[c]) * DT);
     for (let sub = 0; sub < SUB; sub++) {
@@ -280,7 +281,7 @@ export class Ride {
       this.#touchWheel(wheels[0]); this.#touchWheel(wheels[1]);
       for (let i = 0; i < n; i++) {
         if (i === wheels[0].i || i === wheels[1].i) continue;
-        const pen = (Y[i] - G(X[i])) * 0.98 + R[i]; if (pen <= 0) continue;
+        const pen = (Y[i] - G(X[i])) * 0.98 + R[i]; if (pen <= 0) continue; scraped = true;
         const s = (G(X[i] + 3) - G(X[i] - 3)) / 6, l = Math.sqrt(s * s + 1), nx = s / l, ny = -1 / l; X[i] += nx * pen; Y[i] += ny * pen; on[i] = 1; NX[i] = nx; NY[i] = ny;
       }
       for (let i = 0; i < n; i++) {
@@ -311,6 +312,7 @@ export class Ride {
       wheels[0].a += wheels[0].om * h; wheels[1].a += wheels[1].om * h;
     }
     for (let i = 0; i < n; i++) { const o = this.nodes[i]; o.x = X[i]; o.y = Y[i]; o.vx = VX[i]; o.vy = VY[i]; }
+    if (scraped && this.riding && !this.won) this.drag += DT;          // some part of it is along the road that shouldn't be
     this.#damage();
     this.#referee();
     for (let i = 0; i < m; i++) if (this.links[i].dead) ld[i] = 1;
