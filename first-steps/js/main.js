@@ -185,6 +185,7 @@ function unline() { clearInterval(ticking); line?.close(); line = null; $('lineu
 $('join').onsubmit = e => { e.preventDefault(); if (!$('join-name').value.trim()) return $('join-name').focus(); player.name = $('join-name').value; enter(); climb(); };
 $('live').onclick = () => lineUp(); $('again').onclick = () => { if (race) endRace(); play(champ); $('again').hidden = true; $('lanes').replaceChildren(); if (line) enter(); else lineUp(room); }; $('unline').onclick = () => { if (race) { endRace(); play(champ); } unline(); };
 $('invite').onclick = async () => { if (!room) lineUp(newRoom()); const link = location.href.split('#')[0] + `#room-${room}-${world}`; try { window.history.replaceState(null, '', link); } catch {} try { await navigator.clipboard.writeText(link); toast('Invitation copied. Send it to somebody.'); } catch { toast('Copy this page’s address and send it to somebody.'); } };
+const more = n => { if (!(n > 0)) return []; const li = document.createElement('li'); li.className = 'more'; li.textContent = `and ${n} more`; return [li]; };
 let grid = { field: [], at: 0, here: 1 }, refreshed = 0;
 function hear(m) {
   if (m.t === 'lost') { if (!race) $('lineup-note').textContent = 'The connection dropped. Trying again…'; return; }
@@ -193,7 +194,7 @@ function hear(m) {
   if (m.t === 'hello' || m.t === 'grid' || m.t === 'here') { grid = { ...grid, ...m }; if (!race) waiting(); }
 }
 function waiting() {
-  const { field } = grid, inn = field.some(f => f.who === line.who); if (field.length || !$('again').hidden === false) $('lanes').replaceChildren(...field.map(f => walkerRow(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who))); clearInterval(ticking);
+  const { field } = grid, inn = field.some(f => f.who === line.who); if (field.length || !$('again').hidden === false) $('lanes').replaceChildren(...field.map(f => walkerRow(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who)), ...more(grid.in - field.length)); clearInterval(ticking);
   const say = () => {
     if (race || !line) return; const left = Math.ceil((grid.at - line.now) / 1000), others = grid.here - 1; if (!$('again').hidden) return;
     $('lineup-note').textContent = grid.at ? (left > 0 ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? ' If nobody else comes, somebody will keep you company.' : learner && inn ? ' Yours is still practising.' : '') : room ? (inn ? 'It starts when your friend has lined up. Send them the invitation. Yours keeps practising.' : 'Your friend’s race.') : others > 0 ? `${others} other${others === 1 ? '' : 's'} here.` : 'Nobody else is here yet.';
