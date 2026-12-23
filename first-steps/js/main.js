@@ -196,7 +196,7 @@ function waiting() {
   const { field } = grid, inn = field.some(f => f.who === line.who); if (field.length || !$('again').hidden === false) $('lanes').replaceChildren(...field.map(f => walkerRow(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who))); clearInterval(ticking);
   const say = () => {
     if (race || !line) return; const left = Math.ceil((grid.at - line.now) / 1000), others = grid.here - 1; if (!$('again').hidden) return;
-    $('lineup-note').textContent = grid.at ? (left > 0 ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? (room ? ' Send the invitation, or go alone.' : ' If nobody else comes, you’ll race creatures off the leaderboard.') : learner && inn ? ' Yours is still practising.' : '') : others > 0 ? `${others} other${others === 1 ? '' : 's'} here.` : 'Nobody else is here yet.';
+    $('lineup-note').textContent = grid.at ? (left > 0 ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? ' If nobody else comes, somebody will keep you company.' : learner && inn ? ' Yours is still practising.' : '') : room ? (inn ? 'It starts when your friend has lined up. Send them the invitation. Yours keeps practising.' : 'Your friend’s race.') : others > 0 ? `${others} other${others === 1 ? '' : 's'} here.` : 'Nobody else is here yet.';
     if (inn && left > 1 && left < 5 && refreshed !== grid.at && champ && line.entry !== myCode()) { refreshed = grid.at; line.enter(myCode()); }       // it has learned something since
   }; say(); ticking = setInterval(say, 250);
 }
@@ -211,7 +211,7 @@ function order() { // the list follows the race
 function together(mine, left) {
   const r = race, wait = r.at - (line ? line.now : Date.now()); if (wait > 0) { $('say').textContent = `${Math.ceil(wait / 1000)}…`; return 0; }
   if (!r.over && now.t >= LIFE - 0.001) { // the server ran it too, and its word goes
-    r.over = now.t; r.mine = r.field[r.me].metres; const place = r.me + 1; $('say').textContent = place === 1 ? 'You win!' : `You came ${ordinal(place)}.`; $('lineup-title').textContent = place === 1 ? 'First!' : `${ordinal(place)} of ${r.field.length}`; $('lineup-note').textContent = r.field.some(f => !f.live) ? 'The ones marked “record” came off the leaderboard.' : ''; $('lanes').replaceChildren(...r.field.map((f, i) => walkerRow(f, metres(f.metres) + (f.live ? '' : ', record'), i === r.me))); $('again').hidden = false; $('invite').hidden = false; label();
+    r.over = now.t; r.mine = r.field[r.me].metres; const place = r.me + 1; $('say').textContent = place === 1 ? 'You win!' : `You came ${ordinal(place)}.`; $('lineup-title').textContent = place === 1 ? 'First!' : `${ordinal(place)} of ${r.field.length}`; $('lineup-note').textContent = r.field.some(f => !f.live && !f.ours) ? 'The ones marked “record” came off the leaderboard.' : ''; $('lanes').replaceChildren(...r.field.map((f, i) => walkerRow(f, metres(f.metres) + (f.live ? '' : f.ours ? ', ours' : ', record'), i === r.me))); $('again').hidden = false; $('invite').hidden = false; label();
   }
   if (!r.over) { const p = order(); $('say').textContent = now.start === null ? 'Go!' : `You’re ${ordinal(p)}. ${Math.max(1, Math.ceil(left))} second${Math.ceil(left) <= 1 ? '' : 's'} left.`; } else if (now.t > r.over + 4) { endRace(); play(champ); $('lineup-title').textContent = $('lineup-title').textContent; }
   return r.over ? r.mine : mine;
