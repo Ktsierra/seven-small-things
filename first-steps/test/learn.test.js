@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Learner, eigen } from '../js/learn.js';
 import { buildBody } from '../js/body.js';
-import { attempt, GENES } from '../js/world.js';
+import { attempt, GENES, WORLDS } from '../js/world.js';
+import { createHash } from 'node:crypto';
+import { pack, unpack } from '../js/share.js';
 import { ZOO } from '../js/zoo.js';
 
 test('eigenvectors really are', () => {
@@ -21,4 +23,12 @@ for (const id of ['dog', 'worm', 'blob']) test(`a ${id} learns to walk`, () => {
   const b = buildBody(ZOO[id].strokes), l = new Learner(GENES, { pop: 14, seed: 6 }); let first = 0;
   for (let g = 0; g < 26; g++) { const t = l.ask(), r = t.map(x => attempt(b, x, 'grass').score); if (!g) first = r.reduce((a, c) => a + c) / r.length; l.tell(t, r); }
   assert.ok(l.best.score > 4 && l.best.score > first * 3, `started at ${first.toFixed(1)}, best ${l.best.score.toFixed(1)}`);
+});
+
+// Races and leaderboards only work if every computer gets the same walk. If this changes, the physics
+// changed: fine if you meant to, but every score so far was for another game.
+test('every walk comes out the same to the last bit', () => {
+  let s = 9; const r = () => ((s = (s * 48271) % 2147483647) / 2147483647) * 4 - 2, out = [];
+  for (const world of Object.keys(WORLDS)) for (const z of Object.values(ZOO)) for (let k = 0; k < 4; k++) { const d = unpack(pack({ ...z, world, genes: Array.from({ length: GENES }, r) })); out.push(attempt(buildBody(d.strokes), d.genes, world).far); }
+  assert.equal(createHash('sha256').update(Float64Array.from(out)).digest('hex').slice(0, 16), '925e726ab3550799');
 });

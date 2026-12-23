@@ -9,7 +9,7 @@ export const METRE = 100;
 
 const TAU = Math.PI * 2;
 export function sine(x) { x /= TAU; x -= Math.floor(x); x = x * 2 - 1; const y = 4 * x * (1 - Math.abs(x)); return -(0.775 * y + 0.225 * y * Math.abs(y)); }
-const squash = x => x / (1 + Math.abs(x));
+const squash = x => x / (1 + Math.abs(x)), sq = x => x * x;        // x ** 2 is allowed to differ between browsers, x * x is not
 
 export const WORLDS = {
   grass: { name: 'Grass', flat: true, g: 1, grip: 0.8, ground: () => 0 },
@@ -57,7 +57,7 @@ export class Creature {
     const dt = 1 / HZ, { x, y, px, py, n, sa, sb, rest, kind, c1, c2, wide, tall, skew, size, touch } = this, W = this.world, B = this.brain;
     this.t += dt; const wake = Math.min(1, Math.max(0, (this.t - 0.25) / 0.6)), wt = B.omega * this.t;
     for (let i = 0; i < wide.length; i++) { const k = B.amp[i] * sine(wt + B.phase[i]) * wake; wide[i] = size * (1 - k * 0.75); tall[i] = size * (1 + k); skew[i] = size * B.lean[i] * sine(wt + B.when[i]) * wake; }
-    for (let i = 0; i < rest.length; i++) { const a = c1[i], b = c2[i], k = kind[i]; rest[i] = k === 0 ? (wide[a] + wide[b]) / 2 : k === 1 ? (tall[a] + tall[b]) / 2 : Math.sqrt((wide[a] + (k === 2 ? skew[a] : -skew[a])) ** 2 + tall[a] ** 2); }
+    for (let i = 0; i < rest.length; i++) { const a = c1[i], b = c2[i], k = kind[i]; rest[i] = k === 0 ? (wide[a] + wide[b]) / 2 : k === 1 ? (tall[a] + tall[b]) / 2 : Math.sqrt(sq(wide[a] + (k === 2 ? skew[a] : -skew[a])) + sq(tall[a])); }
     const g = G * W.g * dt * dt, drag = 0.999;
     for (let i = 0; i < n; i++) { let vx = (x[i] - px[i]) * drag, vy = (y[i] - py[i]) * drag; const v = Math.sqrt(vx * vx + vy * vy); if (v > 22) { vx *= 22 / v; vy *= 22 / v; } px[i] = x[i]; py[i] = y[i]; x[i] += vx; y[i] += vy - g; }
     const ka = this.ka, kb = this.kb, m = rest.length, flat = W.flat;

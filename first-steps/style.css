@@ -48,3 +48,23 @@ figure { margin: 0; background: var(--paper); border: 3px solid var(--ink); bord
   #box { grid-area: 2 / 2; } #crayons button { height: 48px; } #wake { grid-area: 3 / 2; font-size: 22px; min-height: 50px; } #zoo { grid-area: 4 / 2; } #zoo span { display: none; } #zoo button { min-height: 40px; }
   #score { top: 40px; } #big { font-size: 64px; } #panel { grid-template-columns: minmax(170px, 260px) 1fr; } #panel button { min-height: 40px; }
 }
+
+/* everybody else */
+#tables { justify-self: center; grid-column: 1 / -1; min-height: 40px; }
+h2 { margin: 0; font-size: clamp(24px, 2.6vw, 34px); font-weight: 800; line-height: 1.1; }
+#lineup { position: absolute; right: clamp(10px, 3vw, 40px); top: 20px; width: min(330px, 44vw); background: var(--paper); border: 3px solid var(--ink); border-radius: 14px 11px 16px 10px / 11px 16px 10px 14px; padding: 14px 16px; display: grid; gap: 10px; box-shadow: 6px 7px 0 var(--sun); max-height: calc(100vh - 40px); overflow: auto; }
+#lineup-note { font-weight: 700; font-size: 15px; } #lineup-note:empty, #lanes:empty, #board-note:empty { display: none; } #lineup .row button { font-size: 15px; min-height: 42px; padding: 2px 12px; }
+.walkers { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; counter-reset: place; } .walkers li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-weight: 700; padding: 2px 8px; border-radius: 10px; min-height: 46px; } .walkers canvas { width: 62px; height: 45px; } .walkers b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .walkers span { font-variant-numeric: tabular-nums; white-space: nowrap; } .walkers .me { background: #f4b81c66; }
+#join { display: grid; gap: 6px; } #join label { font-weight: 700; font-size: 15px; } .pair { display: flex; gap: 8px; } .pair input { flex: 1; font: 700 16px/1 var(--font); color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 11px 14px 10px 13px; min-height: 44px; padding: 0 10px; } #join button { min-height: 44px; }
+#online { justify-content: flex-end; }
+[data-view=board] #board { display: grid; } #board { overflow: auto; align-content: start; gap: 12px; padding: clamp(16px, 4vh, 40px) clamp(16px, 5vw, 72px) 30px; max-width: 860px; margin: auto; } #board header { display: flex; justify-content: space-between; align-items: center; gap: 16px; } #board h2 { font-size: clamp(30px, 4.4vw, 56px); }
+#ranks { gap: 4px; } #ranks li { counter-increment: place; grid-template-columns: 34px 84px minmax(0, 1fr) auto auto; font-size: 19px; min-height: 66px; border-bottom: 2px solid #e3ded4; border-radius: 0; padding: 2px 4px; } #ranks li::before { content: counter(place); font-weight: 800; font-size: 24px; text-align: center; } #ranks li:nth-child(1)::before { background: var(--sun); border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; } #ranks canvas { width: 84px; height: 61px; } #ranks button { min-height: 42px; font-size: 15px; padding: 2px 12px; }
+
+@media (max-width: 760px), (max-height: 560px) {
+  #tables { align-self: center; font-size: 15px; }  .walkers li { min-height: 34px; grid-template-columns: 44px minmax(0, 1fr) auto auto; } .walkers canvas { width: 44px; height: 32px; } h2 { font-size: 21px; }
+  #online { justify-content: center; } #ranks li { grid-template-columns: 26px 60px minmax(0, 1fr) auto auto; font-size: 16px; gap: 7px; min-height: 52px; } #ranks canvas { width: 60px; height: 44px; } #ranks li::before { font-size: 18px; } #ranks li:nth-child(1)::before { width: 26px; height: 26px; }
+}
+@media (max-height: 560px) and (min-width: 600px) { #lineup { left: auto; width: 300px; max-height: calc(100vh - 20px); } .lined #score { display: block; } .lined #controls, .lined figure { display: none; } #tables { grid-area: 4 / 2; justify-self: end; align-self: end; } }
+
+/* upright phones: the start line takes the place of the controls, so there's still a race to look at */
+@media (max-width: 760px) and (min-height: 561px) { .lined #panel { display: none; } #lineup { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; padding: 10px 12px; gap: 6px; max-height: 52vh; box-shadow: none; } .racing.lined #lineup .row, .racing.lined #lineup-note { display: none; } .racing.lined #lineup:has(#again:not([hidden])) .row { display: flex; } #score { top: 46px; } }
