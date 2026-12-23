@@ -109,7 +109,8 @@ $('undo').onclick = () => { if (history.length) { drawing = history.pop(); paint
 const HINT = $('hint').textContent;
 function duel() { // what the dare looks like on the bench
   const b = $('duel'); b.hidden = !sent && !rival; b.textContent = rival ? 'Forget their bicycle' : 'Draw my own and race it';
-  $('hint').textContent = rival ? `${rival.name ? rival.name + '’s bicycle' : 'Theirs'} will ride along as a ghost. Draw something better.` : sent ? 'Someone sent you this bicycle. Ride it, or fix it first.' : HINT;
+  $('live').textContent = invited ? 'Join the race' : 'Race live';
+  $('hint').textContent = invited ? `You’re invited to a race on ${COURSES[course].name}. Draw your bicycle, then join it.` : rival ? `${rival.name ? rival.name + '’s bicycle' : 'Theirs'} will ride along as a ghost. Draw something better.` : sent ? 'Someone sent you this bicycle. Ride it, or fix it first.' : HINT;
 }
 $('duel').onclick = () => { if (rival) { rival = null; sent = null; duel(); return; } clean(); paint(); };
 function clean() { if (sent && !rival) rival = { d: structuredClone(sent) };        // after trying theirs, a new one is an answer to it
@@ -139,6 +140,7 @@ pickers($('courses'), go);
 
 // ---------------------------------------------------------------- riding
 const scene = new Scene($('stage'));
+let invited = '';                                  // the friend's race we still need a bicycle for
 let sent = null, rival = null, ghost = null;     // a bicycle from a link, the one we've been dared to beat, and its ride
 let race = null;                                  // a live one: everybody's rides, and when it started
 let ride = null, raf = 0, last = 0, bank = 0, photo = null, slow = 1;
@@ -166,7 +168,7 @@ function begin() {
   $('skip').disabled = false; $('skip').textContent = 'Skip to the paper';
   photo = null; shootAt = 0; slow = 1; bank = 0; last = 0; endAt = 0;
   ghost = rival ? new Ride(unpack(pack(rival.d)), course) : null; $('theirs').hidden = !ghost; $('standings').hidden = true;
-  view('ride'); scene.resize(); scene.begin(ride); scene.ghosts = ghost ? [{ ride: ghost, limbs: null, name: rival.name || 'Theirs' }] : []; scene.focus = null;
+  view('ride'); scene.resize(); scene.begin(ride); scene.ghosts = ghost ? [{ ride: ghost, limbs: null, name: rival.name || 'Theirs' }] : []; scene.focus = null; scene.solid = false;
   $('call').classList.remove('show');
   raf = requestAnimationFrame(loop);
 }
@@ -193,7 +195,7 @@ function loop(t) {
   while (bank >= DT) { if (ghost && !ghost.over) ghost.step(); if (!ride.over) ride.step(); bank -= DT; if (shootAt && ride.time >= shootAt && !photo) shoot(); }
   scene.follow(real); scene.draw(real * slow);
   const res = ride.result;
-  $('dist').value = Math.floor(res.metres); if (ghost) $('theirs').textContent = `Theirs: ${Math.floor(ghost.result.metres)} metres`;
+  $('dist').value = Math.floor(res.metres); if (ghost) $('theirs').textContent = `${rival?.name || 'Theirs'}: ${Math.floor(ghost.result.metres)} metres`;
   const speed = Math.hypot(ride.hip.vx, ride.hip.vy), m = res.metres;
   const loud = ride.course.cheer.some(([a, b]) => m > a && m < b) ? 1 : 0.35;
   sound.ride(ride.over ? 0 : speed, ride.fallen ? 0.9 : loud * Math.min(1, speed / 300 + 0.2));
@@ -298,12 +300,13 @@ $('post').onsubmit = e => { e.preventDefault(); if (!$('post-name').value.trim()
 
 // the start line
 function lineUp(where = '') {
+  invited = ''; duel();
   cancelAnimationFrame(raf); race = null; hush(); room = where; view('grid'); $('grid-title').textContent = room ? `Race a friend on ${COURSES[course].name}` : `Next race: ${COURSES[course].name}`; $('grid-toast').textContent = ''; $('lanes').replaceChildren(); $('grid-note').textContent = 'Walking to the start line…'; $('join-name').value = player.name || GINO();
   const mine = line = new Line('unrideable', course, room, m => { if (line === mine) hear(m); }); $('join').hidden = false; $('invite').textContent = room ? 'Copy the invitation' : 'Race a friend'; if (player.name && drawing.frame.length) enter();
   $('join').querySelector('button').textContent = drawing.frame.length ? 'Line up' : 'Draw a bicycle first';
 }
 function enter() { player.name = $('join-name').value; $('join').hidden = true; line.enter(pack(drawing)); sound.start(); }
-$('join').onsubmit = e => { e.preventDefault(); if (!drawing.frame.length) return leaveGrid(); if (!$('join-name').value.trim()) return $('join-name').focus(); enter(); };
+$('join').onsubmit = e => { e.preventDefault(); if (!drawing.frame.length) { const r = room; leaveGrid(); invited = r; duel(); return; } if (!$('join-name').value.trim()) return $('join-name').focus(); enter(); };
 let grid = { field: [], at: 0, here: 1 };
 function hear(m) {
   if (m.t === 'lost') { if (document.body.dataset.view === 'grid') $('grid-note').textContent = 'The connection dropped. Trying again…'; return; }
@@ -314,7 +317,7 @@ function hear(m) {
 function lanes() {
   if (document.body.dataset.view !== 'grid') return; const { field, here } = grid, inn = field.some(f => f.who === line.who);
   $('lanes').replaceChildren(...field.map(f => rider(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who))); clearInterval(clock);
-  const say = () => { const left = Math.max(0, Math.ceil((grid.at - line.now) / 1000)), others = here - 1; $('grid-note').textContent = grid.at ? (left ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? (room ? ' Send the invitation, or start alone.' : ' If nobody else lines up, you’ll race riders off the leaderboard.') : '') : others > 0 ? `${others} other${others === 1 ? '' : 's'} at the start line.` : 'Nobody else is here yet. Line up, and riders off the leaderboard will join you.'; };
+  const say = () => { const left = Math.max(0, Math.ceil((grid.at - line.now) / 1000)), others = here - 1; $('grid-note').textContent = grid.at ? (left ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? ' If nobody else lines up, somebody will keep you company.' : '') : room ? (inn ? 'It starts when your friend has lined up. Send them the invitation.' : others > 0 ? 'Your friend is here.' : 'Your friend isn’t here yet.') : others > 0 ? `${others} other${others === 1 ? '' : 's'} at the start line.` : 'Nobody else is here yet. Line up, and somebody will keep you company.'; };
   say(); clock = setInterval(say, 250);
 }
 function leaveGrid() { hush(); room = ''; if (location.hash.startsWith('#room-')) try { window.history.replaceState(null, '', location.pathname + location.search); } catch {} view('draw'); }
@@ -324,7 +327,7 @@ $('invite').onclick = async () => { if (!room) lineUp(newRoom()); const link = l
 function startRace(m) {
   clearInterval(clock); cancelAnimationFrame(raf); $('mute').hidden = false; sound.start(); const rides = m.field.map(f => new Ride(unpack(f.code), course)), me = m.field.findIndex(f => f.live && f.who === line.who); ride = rides[me]; rides.forEach((r, i) => { if (i !== me) r.kit = KITS[(i - me + 7) % 7]; });
   race = { ...m, rides, me, begun: false, done: 0, count: 9 }; listen(ride); photo = null; shootAt = 0; slow = 1; last = 0; endAt = 0; ghost = null; $('theirs').hidden = true; $('standings').hidden = false; $('skip').disabled = false; $('skip').textContent = 'Skip to the result';
-  view('ride'); scene.resize(); scene.begin(ride); scene.focus = null; scene.ghosts = rides.map((r, i) => ({ ride: r, limbs: null, name: m.field[i].name })).filter((_, i) => i !== me); raf = requestAnimationFrame(loop);
+  view('ride'); scene.resize(); scene.begin(ride); scene.focus = null; scene.solid = true; scene.ghosts = rides.map((r, i) => ({ ride: r, limbs: null, name: m.field[i].name })).filter((_, i) => i !== me); raf = requestAnimationFrame(loop);
 }
 /** Everybody's clock says when it started, so a slow computer catches up instead of falling behind. */
 function racing(real) {
@@ -342,12 +345,12 @@ function standings() {
 }
 function results() {
   cancelAnimationFrame(raf); sound.quiet(); const { field, me } = race, place = me + 1; clearInterval(clock);
-  $('podium-title').textContent = place === 1 ? (field[me].won ? 'Primo!' : 'First, somehow') : `You came ${ordinal(place)}`; $('podium-note').textContent = `${COURSES[course].name}, ${field.length} riders${field.some(f => !f.live) ? '. The ones marked “record” came off the leaderboard' : ''}.`;
-  $('places').replaceChildren(...field.map((f, i) => rider(f, feat(f) + (f.live ? '' : ', record'), i === me))); view('podium'); $('podium').scrollTop = 0; const r = field[me], old = best[course]; if (!old || (r.won ? !old.won || r.time < old.time : !old.won && r.metres > old.metres)) { best[course] = { metres: r.metres, time: r.time, won: r.won }; try { localStorage.setItem('best', JSON.stringify(best)); } catch {} choosen(); }
+  $('podium-title').textContent = place === 1 ? (field[me].won ? 'Primo!' : 'First, somehow') : `You came ${ordinal(place)}`; $('podium-note').textContent = `${COURSES[course].name}, ${field.length} riders${field.some(f => !f.live && !f.ours) ? '. The ones marked “record” came off the leaderboard' : ''}.`;
+  $('places').replaceChildren(...field.map((f, i) => rider(f, feat(f) + (f.live ? '' : f.ours ? ', one of ours' : ', record'), i === me))); view('podium'); $('podium').scrollTop = 0; const r = field[me], old = best[course]; if (!old || (r.won ? !old.won || r.time < old.time : !old.won && r.metres > old.metres)) { best[course] = { metres: r.metres, time: r.time, won: r.won }; try { localStorage.setItem('best', JSON.stringify(best)); } catch {} choosen(); }
 }
 $('rematch').onclick = () => { if (!line) return lineUp(room); race = null; view('grid'); $('join').hidden = true; enter(); lanes(); };
 $('press').onclick = () => { while (!ride.over) { ride.step(); if (shootAt && ride.time >= shootAt && !photo) shoot(); } race = null; hush(); ghost = null; finish(); };
-$('live').onclick = () => lineUp();
+$('live').onclick = () => lineUp(invited);
 
 // the leaderboard
 let table = { board: [], week: [] };

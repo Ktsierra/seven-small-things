@@ -179,10 +179,10 @@ export class Scene {
     const { g, cv, ghosts, ride, limbs } = this, s = (this.veil ||= document.createElement('canvas')); if (s.width !== cv.width || s.height !== cv.height) { s.width = cv.width; s.height = cv.height; }
     const v = s.getContext('2d'), near = ghosts.filter(o => o.ride.hip.x > this.x0 - 200 && o.ride.hip.x < this.x1 + 200); v.setTransform(1, 0, 0, 1, 0, 0); v.clearRect(0, 0, s.width, s.height); v.setTransform(g.getTransform());
     this.g = v; for (const o of near) { this.ride = o.ride; this.limbs = o.limbs; this.bike(dt); o.limbs = this.limbs; } this.g = g; this.ride = ride; this.limbs = limbs;
-    v.setTransform(1, 0, 0, 1, 0, 0); v.globalCompositeOperation = 'source-atop'; v.fillStyle = '#fffdfb8c'; v.fillRect(0, 0, s.width, s.height); v.globalCompositeOperation = 'source-over';
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.72; g.drawImage(s, 0, 0); g.restore();
+    v.setTransform(1, 0, 0, 1, 0, 0); v.globalCompositeOperation = 'source-atop'; v.fillStyle = this.solid ? '#fffdfb30' : '#fffdfb8c'; v.fillRect(0, 0, s.width, s.height); v.globalCompositeOperation = 'source-over';
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = this.solid ? 0.94 : 0.72; g.drawImage(s, 0, 0); g.restore();        // people are more solid than recordings
     g.strokeStyle = C.ink; g.lineWidth = 5; g.lineJoin = 'round'; g.textAlign = 'center'; g.font = '900 28px "Sofia Sans Extra Condensed", sans-serif';
-    const row = []; for (const o of near) { const { head } = o.ride; let y = head.y - 34; while (row.some(r => Math.abs(r[0] - head.x) < 74 && Math.abs(r[1] - y) < 26)) y -= 28; row.push([head.x, y]); g.strokeText(o.name, head.x, y); g.fillStyle = o.ride.kit?.c || C.white; g.fillText(o.name, head.x, y); }        // names stack up instead of piling on each other
+    const row = []; for (const o of near) { const { head } = o.ride, half = g.measureText(o.name).width / 2 + 5; let y = head.y - 34; while (row.some(r => Math.abs(r[0] - head.x) < r[2] + half && Math.abs(r[1] - y) < 26)) y -= 28; row.push([head.x, y, half]); g.strokeText(o.name, head.x, y); g.fillStyle = o.ride.kit?.c || C.white; g.fillText(o.name, head.x, y); }        // names stack up instead of piling on each other
   }
   bike(dt) {
     const { g, ride } = this;

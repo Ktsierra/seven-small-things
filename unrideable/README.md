@@ -6,8 +6,22 @@
 
 Everybody knows what a bicycle looks like, right up until they have to draw one.
 Unrideable gives you two wheels and a blank sheet. You draw the frame, chain, saddle,
-handlebars and pedals, then a small rider in a yellow jersey takes your drawing down a
-start ramp, over cobbles, up a climb, round a hairpin and off a jump.
+handlebars and pedals, then a small rider in a yellow jersey takes your drawing out on
+one of six courses. Each one asks it a different question.
+
+![The six courses](docs/courses.png)
+
+| Course | The question | Who it's cruel to |
+|---|---|---|
+| **Stage 63** | Can it turn? | Anyone who joined the two wheels with a tube |
+| **Il pavé** | Will the frame hold? | Frames without triangles |
+| **Il muro** | Can it climb? | Heavy bicycles, because every tube has to go up too |
+| **Le scale** | Can it take a beating? | Thin forks |
+| **Il porto** | Can it fly? | Anything slow. There's water in the gaps |
+| **La luna** | Can it land? | Tall ones. Everything takes three times as long to come down |
+
+No bicycle is best at all of them. The famous mistake, a tube between both wheels, can't take a
+corner to save its life, and it's one of the quickest down the stairs.
 
 If you joined the two wheels with a tube, the front one can't steer and you go off the
 mountain. If you forgot a triangle, the frame folds. If the chain goes round the wrong
@@ -62,7 +76,18 @@ a while to get right:
 test moves every point of a proper bike by up to 12 units each way (the wheels are 164 across) and
 rides 30 of them. At least 24 have to finish, and none may stop before halfway.
 
-**Race your friends.** Open somebody's link, press *Draw my own and race it*, and their bicycle rides along
+## Racing
+
+**Live.** *Race live* puts you on the start line with whoever else is there, up to eight at a time. If nobody
+is, riders off the leaderboard keep you company, and they're labelled as records. *Race a friend* gives you a
+link to a private start line.
+
+![Three people's bicycles on the cobbles](docs/live.gif)
+
+**On the leaderboard.** Every course has one for the week and one for all time. The server never believes a
+score. It takes your drawing, rides it, and writes down what happened.
+
+**By link.** Open somebody's link, press *Draw my own and race it*, and their bicycle rides along
 as a ghost. The physics always gives the same ride for the same drawing, so what you race is exactly what
 they rode.
 
@@ -70,6 +95,22 @@ they rode.
 
 Bicycles are shared as links. The whole drawing fits in about 80 characters after the `#`.
 You always ride the packed version, so whoever opens your link gets exactly your ride.
+
+**How eight people see the same race when nothing is sent during it.** The server sends the drawings and a
+starting time, and then every page rides all of them itself. That only works if every browser gets the same
+answer to the last bit, and `Math.sin` and `Math.hypot` are allowed to differ. So the physics (`js/exact.js`)
+is made of plus, minus, times, divide and square root, which are exact by standard. Chromium, Firefox, WebKit
+and the server agree on where every rider ends up to all 16 digits, and a test holds a fingerprint of
+24 rides so it stays that way.
+
+**Fast enough for eight.** The inner loop runs 1,200 times a second per rider. Moving its numbers from objects
+into flat arrays made it five times faster, about 1% of one core for each bicycle.
+
+**Handlebars matter.** The wind takes more from a rider sitting bolt upright, so two bicycles that both
+finish don't finish together.
+
+The leaderboards and races need the server in `../online`. Without it (`<meta name="server">` is empty) those
+buttons aren't there, and the rest of the game is.
 
 ## Credit where due
 
