@@ -307,6 +307,7 @@ function lineUp(where = '') {
 }
 function enter() { player.name = $('join-name').value; $('join').hidden = true; line.enter(pack(drawing)); sound.start(); }
 $('join').onsubmit = e => { e.preventDefault(); if (!drawing.frame.length) { const r = room; leaveGrid(); invited = r; duel(); return; } if (!$('join-name').value.trim()) return $('join-name').focus(); enter(); };
+const more = n => { if (!(n > 0)) return []; const li = document.createElement('li'); li.className = 'more'; li.textContent = `and ${n} more`; return [li]; };
 let grid = { field: [], at: 0, here: 1 };
 function hear(m) {
   if (m.t === 'lost') { if (document.body.dataset.view === 'grid') $('grid-note').textContent = 'The connection dropped. Trying again…'; return; }
@@ -316,7 +317,7 @@ function hear(m) {
 }
 function lanes() {
   if (document.body.dataset.view !== 'grid') return; const { field, here } = grid, inn = field.some(f => f.who === line.who);
-  $('lanes').replaceChildren(...field.map(f => rider(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who))); clearInterval(clock);
+  $('lanes').replaceChildren(...field.map(f => rider(f, f.who === line.who ? 'You' : 'Ready', f.who === line.who)), ...more(grid.in - field.length)); clearInterval(clock);
   const say = () => { const left = Math.max(0, Math.ceil((grid.at - line.now) / 1000)), others = here - 1; $('grid-note').textContent = grid.at ? (left ? `Starting in ${left}.` : 'Here we go.') + (inn && field.length === 1 ? ' If nobody else lines up, somebody will keep you company.' : '') : room ? (inn ? 'It starts when your friend has lined up. Send them the invitation.' : others > 0 ? 'Your friend is here.' : 'Your friend isn’t here yet.') : others > 0 ? `${others} other${others === 1 ? '' : 's'} at the start line.` : 'Nobody else is here yet. Line up, and somebody will keep you company.'; };
   say(); clock = setInterval(say, 250);
 }
